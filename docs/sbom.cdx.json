@@ -1,0 +1,202 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:d037e0d1-2cec-4cd2-9e6d-1fb6db4604b8",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-05T11:15:54.147Z",
+    "component": {
+      "type": "application",
+      "name": "zameenzone",
+      "version": "1.0.0"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "@prisma/client",
+      "version": "6.19.3",
+      "purl": "pkg:npm/%40prisma%2Fclient@6.19.3"
+    },
+    {
+      "type": "library",
+      "name": "@turf/turf",
+      "version": "7.5.1",
+      "purl": "pkg:npm/%40turf%2Fturf@7.5.1"
+    },
+    {
+      "type": "library",
+      "name": "argon2",
+      "version": "0.41.1",
+      "purl": "pkg:npm/argon2@0.41.1"
+    },
+    {
+      "type": "library",
+      "name": "clsx",
+      "version": "2.1.1",
+      "purl": "pkg:npm/clsx@2.1.1"
+    },
+    {
+      "type": "library",
+      "name": "lucide-react",
+      "version": "0.487.0",
+      "purl": "pkg:npm/lucide-react@0.487.0"
+    },
+    {
+      "type": "library",
+      "name": "maplibre-gl",
+      "version": "5.24.1",
+      "purl": "pkg:npm/maplibre-gl@5.24.1"
+    },
+    {
+      "type": "library",
+      "name": "next",
+      "version": "15.5.29",
+      "purl": "pkg:npm/next@15.5.29"
+    },
+    {
+      "type": "library",
+      "name": "next-intl",
+      "version": "4.16.3",
+      "purl": "pkg:npm/next-intl@4.16.3"
+    },
+    {
+      "type": "library",
+      "name": "otplib",
+      "version": "12.0.1",
+      "purl": "pkg:npm/otplib@12.0.1"
+    },
+    {
+      "type": "library",
+      "name": "qrcode",
+      "version": "1.5.4",
+      "purl": "pkg:npm/qrcode@1.5.4"
+    },
+    {
+      "type": "library",
+      "name": "react",
+      "version": "19.3.1",
+      "purl": "pkg:npm/react@19.3.1"
+    },
+    {
+      "type": "library",
+      "name": "react-dom",
+      "version": "19.3.1",
+      "purl": "pkg:npm/react-dom@19.3.1"
+    },
+    {
+      "type": "library",
+      "name": "recharts",
+      "version": "2.15.4",
+      "purl": "pkg:npm/recharts@2.15.4"
+    },
+    {
+      "type": "library",
+      "name": "sharp",
+      "version": "0.34.5",
+      "purl": "pkg:npm/sharp@0.34.5"
+    },
+    {
+      "type": "library",
+      "name": "tailwind-merge",
+      "version": "3.7.3",
+      "purl": "pkg:npm/tailwind-merge@3.7.3"
+    },
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "3.25.76",
+      "purl": "pkg:npm/zod@3.25.76"
+    },
+    {
+      "type": "library",
+      "name": "@eslint/eslintrc",
+      "version": "3.3.7",
+      "purl": "pkg:npm/%40eslint%2Feslintrc@3.3.7"
+    },
+    {
+      "type": "library",
+      "name": "@playwright/test",
+      "version": "1.65.2",
+      "purl": "pkg:npm/%40playwright%2Ftest@1.65.2"
+    },
+    {
+      "type": "library",
+      "name": "@tailwindcss/postcss",
+      "version": "4.3.5",
+      "purl": "pkg:npm/%40tailwindcss%2Fpostcss@4.3.5"
+    },
+    {
+      "type": "library",
+      "name": "@types/node",
+      "version": "22.20.7",
+      "purl": "pkg:npm/%40types%2Fnode@22.20.7"
+    },
+    {
+      "type": "library",
+      "name": "@types/qrcode",
+      "version": "1.5.6",
+      "purl": "pkg:npm/%40types%2Fqrcode@1.5.6"
+    },
+    {
+      "type": "library",
+      "name": "@types/react",
+      "version": "19.3.3",
+      "purl": "pkg:npm/%40types%2Freact@19.3.3"
+    },
+    {
+      "type": "library",
+      "name": "@types/react-dom",
+      "version": "19.3.0",
+      "purl": "pkg:npm/%40types%2Freact-dom@19.3.0"
+    },
+    {
+      "type": "library",
+      "name": "@vitejs/plugin-react",
+      "version": "4.7.0",
+      "purl": "pkg:npm/%40vitejs%2Fplugin-react@4.7.0"
+    },
+    {
+      "type": "library",
+      "name": "eslint",
+      "version": "9.39.5",
+      "purl": "pkg:npm/eslint@9.39.5"
+    },
+    {
+      "type": "library",
+      "name": "eslint-config-next",
+      "version": "15.5.29",
+      "purl": "pkg:npm/eslint-config-next@15.5.29"
+    },
+    {
+      "type": "library",
+      "name": "prisma",
+      "version": "6.19.3",
+      "purl": "pkg:npm/prisma@6.19.3"
+    },
+    {
+      "type": "library",
+      "name": "tailwindcss",
+      "version": "4.3.5",
+      "purl": "pkg:npm/tailwindcss@4.3.5"
+    },
+    {
+      "type": "library",
+      "name": "tsx",
+      "version": "4.23.15",
+      "purl": "pkg:npm/tsx@4.23.15"
+    },
+    {
+      "type": "library",
+      "name": "typescript",
+      "version": "5.9.3",
+      "purl": "pkg:npm/typescript@5.9.3"
+    },
+    {
+      "type": "library",
+      "name": "vitest",
+      "version": "3.2.7",
+      "purl": "pkg:npm/vitest@3.2.7"
+    }
+  ]
+}

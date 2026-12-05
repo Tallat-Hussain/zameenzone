@@ -1,0 +1,57 @@
+{
+  "brand": {
+    "name": "ZAMEENZONE",
+    "tagline": "Connecting People, Properties & Opportunities",
+    "disclaimer": "Listings and maps are informational ads only and do not constitute legal ownership certification."
+  },
+  "nav": {
+    "home": "Home",
+    "buy": "Buy",
+    "rent": "Rent",
+    "projects": "Projects",
+    "plotFinder": "Plot Finder",
+    "agents": "Agents",
+    "societies": "Societies",
+    "invest": "Invest",
+    "tools": "Tools",
+    "news": "News",
+    "login": "Sign In",
+    "register": "Register",
+    "dashboard": "Dashboard",
+    "portals": "Portals",
+    "outbox": "Dev Outbox"
+  },
+  "home": {
+    "heroTitle": "Find Verified Property Across Pakistan",
+    "heroSubtitle": "Discover residential, commercial, and land opportunities from Sahiwal to Karachi with transparent verification scopes and GIS plot maps.",
+    "tabBuy": "Buy",
+    "tabRent": "Rent",
+    "tabProjects": "Projects",
+    "cityLabel": "City",
+    "typeLabel": "Property Type",
+    "maxPriceLabel": "Max Price (PKR)",
+    "searchButton": "Search Properties",
+    "nlPlaceholder": "Try: '10 marla house in Sahiwal under 3 crore' or Urdu...",
+    "featuredTitle": "Featured & Verified Listings",
+    "servicesTitle": "Platform Services",
+    "sahiwalSpotlight": "Sahiwal Pilot Market Spotlight",
+    "viewAll": "View All"
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "Something went wrong",
+    "retry": "Try again",
+    "save": "Save",
+    "cancel": "Cancel",
+    "submit": "Submit",
+    "sponsored": "Sponsored",
+    "verified": "Verified",
+    "demoBadge": "DEMO DATA",
+    "enquire": "Send Enquiry",
+    "favorite": "Save",
+    "compare": "Compare",
+    "back": "Back",
+    "next": "Next",
+    "previous": "Previous"
+  }
+}

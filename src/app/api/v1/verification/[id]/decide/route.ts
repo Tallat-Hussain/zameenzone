@@ -1,0 +1,20 @@
+import { NextRequest } from "next/server";
+import { ok, handleApiError } from "@/lib/api-response";
+import { requireAuth } from "@/lib/api-auth";
+import { decideVerificationCase, OfficerDecisionSchema } from "@/modules/verification/service";
+
+export async function POST(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { user } = await requireAuth();
+    const { id } = await context.params;
+    const body = await request.json();
+    const input = OfficerDecisionSchema.parse(body);
+    const result = await decideVerificationCase(user, id, input);
+    return ok(result);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

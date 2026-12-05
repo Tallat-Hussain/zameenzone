@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: zameenzone
+      POSTGRES_PASSWORD: zameenzone_dev_password
+      POSTGRES_DB: zameenzone
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: postgresql://zameenzone:zameenzone_dev_password@postgres:5432/zameenzone
+      NODE_ENV: production
+      APP_SECRET: replace-with-32-byte-secret
+      ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      PAYMENT_WEBHOOK_SECRET: replace-with-webhook-secret
+      JOBS_API_SECRET: replace-with-jobs-secret
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+
+volumes:
+  pg_data:
