@@ -4,34 +4,24 @@ import { getAdapters } from "@/adapters/registry";
 import { processPaymentWebhook, requestOrApproveRefund } from "@/modules/billing/service";
 import { Money } from "@/lib/money";
 import { AuthContextUser } from "@/lib/authz";
-
-const financeOfficerA: AuthContextUser = {
-  id: "fin-a",
-  email: "fina@test.pk",
-  status: "ACTIVE",
-  roles: [{ role: "FINANCE", organizationId: null }],
-  mfaEnabled: true,
-  mfaVerified: true,
-  verificationLevel: 5,
-};
-
-const financeOfficerB: AuthContextUser = {
-  id: "fin-b",
-  email: "finb@test.pk",
-  status: "ACTIVE",
-  roles: [{ role: "FINANCE", organizationId: null }],
-  mfaEnabled: true,
-  mfaVerified: true,
-  verificationLevel: 5,
-};
+import { resetTestDatabase } from "../helpers/test-db";
+import { createTestUser } from "../helpers/factories";
 
 describe("Billing & Payments (TC-009, TC-017)", () => {
+  let financeOfficerA: AuthContextUser;
+  let financeOfficerB: AuthContextUser;
   let testUserId = "";
   let testPaymentId = "";
 
   beforeAll(async () => {
-    const user = await db.user.findFirst();
-    testUserId = user!.id;
+    await resetTestDatabase();
+    const customer = await createTestUser({ role: "CUSTOMER" });
+    const finA = await createTestUser({ role: "FINANCE", mfaEnabled: true });
+    const finB = await createTestUser({ role: "FINANCE", mfaEnabled: true });
+
+    testUserId = customer.user.id;
+    financeOfficerA = finA.authUser;
+    financeOfficerB = finB.authUser;
 
     const inv = await db.invoice.create({
       data: {
@@ -55,7 +45,7 @@ describe("Billing & Payments (TC-009, TC-017)", () => {
     testPaymentId = pay.id;
   });
 
-  it("processes HMAC-signed webhook idempotently on duplicate callback (TC-009)", async () => {
+  it("processes HMAC-signed webhook idempotently on duplicate callback and concurrent replay (TC-009)", async () => {
     const gw = getAdapters().paymentGateway;
     const rawBody = JSON.stringify({
       paymentId: testPaymentId,
@@ -67,13 +57,18 @@ describe("Billing & Payments (TC-009, TC-017)", () => {
 
     await expect(processPaymentWebhook(rawBody, "invalid-sig")).rejects.toThrow();
 
-    const first = await processPaymentWebhook(rawBody, sig);
-    expect(first.alreadyProcessed).toBe(false);
-    expect(first.status).toBe("CAPTURED");
+    const [r1, r2] = await Promise.all([
+      processPaymentWebhook(rawBody, sig),
+      processPaymentWebhook(rawBody, sig),
+    ]);
 
-    const second = await processPaymentWebhook(rawBody, sig);
-    expect(second.alreadyProcessed).toBe(true);
-    expect(second.receiptNumber).toBe(first.receiptNumber);
+    const newlyProcessed = [r1, r2].filter((r) => !r.alreadyProcessed);
+    const replays = [r1, r2].filter((r) => r.alreadyProcessed);
+
+    expect(newlyProcessed.length).toBe(1);
+    expect(replays.length).toBe(1);
+    expect(newlyProcessed[0]!.status).toBe("CAPTURED");
+    expect(replays[0]!.receiptNumber).toBe(newlyProcessed[0]!.receiptNumber);
   });
 
   it("rejects refunds exceeding captured amount and enforces dual approval (TC-017)", async () => {
@@ -92,7 +87,6 @@ describe("Billing & Payments (TC-009, TC-017)", () => {
     });
     expect(req.status).toBe("PENDING_DUAL_APPROVAL");
 
-    // Same officer cannot approve own refund request
     await expect(
       requestOrApproveRefund(financeOfficerA, {
         paymentId: testPaymentId,
@@ -102,7 +96,6 @@ describe("Billing & Payments (TC-009, TC-017)", () => {
       }),
     ).rejects.toThrow(/different officer/);
 
-    // Second officer approves
     const approved = await requestOrApproveRefund(financeOfficerB, {
       paymentId: testPaymentId,
       amountRupees: 2000,

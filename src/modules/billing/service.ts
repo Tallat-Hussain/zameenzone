@@ -162,6 +162,7 @@ export async function processPaymentWebhook(rawBody: string, signature: string) 
   const payload = WebhookCallbackSchema.parse(JSON.parse(rawBody));
 
   const txResult = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${payload.paymentId} FOR UPDATE`;
     const payment = await tx.payment.findUnique({
       where: { id: payload.paymentId },
       include: { invoice: true },
@@ -359,6 +360,14 @@ export async function requestOrApproveRefund(
   }
 
   const refundResult = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${payment.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "ApprovalRequest" WHERE id = ${approval.id} FOR UPDATE`;
+
+    const freshApproval = await tx.approvalRequest.findUnique({ where: { id: approval.id } });
+    if (!freshApproval || freshApproval.status !== "PENDING") {
+      throw new AppError("CONFLICT", "Approval request has already been resolved", 409);
+    }
+
     const freshPayment = await tx.payment.findUnique({ where: { id: payment.id } });
     if (!freshPayment) throw new AppError("NOT_FOUND", "Payment not found", 404);
     const freshRemaining = freshPayment.capturedPaisa - freshPayment.refundedPaisa;

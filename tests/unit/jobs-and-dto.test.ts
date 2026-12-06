@@ -1,12 +1,33 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { db } from "@/lib/db";
 import { toListingApiDto } from "@/modules/listings/service";
 import { runJobsTick } from "@/jobs/runner";
+import { resetTestDatabase } from "../helpers/test-db";
+import { createTestPropertyAndListing, createTestUser } from "../helpers/factories";
 
 describe("SRS §28 Listing DTO & Background Jobs Runner", () => {
-  it("formats ZS-2026-000125 matching SRS §28 response structure", async () => {
+  let listingCode = "";
+
+  beforeAll(async () => {
+    await resetTestDatabase();
+    const author = await createTestUser({ role: "CUSTOMER" });
+    const created = await createTestPropertyAndListing({
+      authorId: author.user.id,
+      listingCode: "ZS-2026-000125",
+      city: "Sahiwal",
+      locality: "Farid Town",
+      priceRupees: 25_000_000,
+      areaValue: 10,
+      areaUnit: "MARLA",
+      marlaStandardSqFt: 225,
+      status: "PUBLISHED",
+    });
+    listingCode = created.listing.listingCode;
+  });
+
+  it("formats listing matching SRS §28 response structure", async () => {
     const listing = await db.listing.findUnique({
-      where: { listingCode: "ZS-2026-000125" },
+      where: { listingCode },
       include: { property: true, media: true, verifications: { where: { status: "APPROVED_BADGE" } } },
     });
     expect(listing).not.toBeNull();

@@ -15,7 +15,7 @@ import { TurfGeoRepository } from "./local/geo-repository";
 import { SandboxIdentityVerifier } from "./local/identity-verifier";
 import { LocalOutboxEmailSender, LocalOutboxSmsSender } from "./local/outbox";
 import { SandboxPaymentGateway } from "./local/payment-gateway";
-import { LocalSqlSearchEngine } from "./local/search-engine";
+import { PostgresSearchEngine } from "./postgres/search-engine";
 import { LocalVirusScanner } from "./local/virus-scanner";
 
 export interface AdapterRegistry {
@@ -43,7 +43,7 @@ export function getAdapters(): AdapterRegistry {
       smsSender: new LocalOutboxSmsSender(),
       paymentGateway: new SandboxPaymentGateway(),
       fileStorage: new LocalDiskFileStorage(),
-      searchEngine: new LocalSqlSearchEngine(),
+      searchEngine: new PostgresSearchEngine(),
       geoRepository: new TurfGeoRepository(),
       aiProvider: new HybridAiProvider(),
       identityVerifier: new SandboxIdentityVerifier(),

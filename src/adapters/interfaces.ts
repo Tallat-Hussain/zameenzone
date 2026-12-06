@@ -71,11 +71,18 @@ export interface SearchQueryInput {
   maxAreaSqFt?: number;
   bedrooms?: number;
   bathrooms?: number;
+  furnished?: boolean;
   condition?: string;
   verifiedOnly?: boolean;
+  postedWithinDays?: number;
   sellerType?: "OWNER" | "AGENT";
   amenities?: string[];
-  sort?: "relevance" | "price_asc" | "price_desc" | "newest";
+  amenitiesMode?: "AND" | "OR";
+  bounds?: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  sort?: "relevance" | "price_asc" | "price_desc" | "newest" | "area_asc" | "area_desc";
   page: number;
   pageSize: number;
 }

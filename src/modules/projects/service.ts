@@ -27,10 +27,11 @@ export const CreateProjectSchema = z.object({
 });
 
 export async function listProjects(city?: string) {
+  const now = new Date();
   const projects = await db.developerProject.findMany({
     where: {
       status: { in: ["ACTIVE", "COMPLETED"] },
-      ...(city ? { city: { contains: city } } : {}),
+      ...(city ? { city: { contains: city, mode: "insensitive" } } : {}),
     },
     include: {
       organization: { select: { id: true, name: true, slug: true, verificationStatus: true } },
@@ -55,10 +56,34 @@ export async function listProjects(city?: string) {
 
   return projects.map((p) => {
     const units = p.phases.flatMap((ph) =>
-      ph.buildings.flatMap((b) => b.floors.flatMap((f) => f.units)),
+      ph.buildings.flatMap((b) =>
+        b.floors.flatMap((f) =>
+          f.units.map((u) => {
+            // Query-time reservation expiry enforcement (never rely solely on cron)
+            if (u.status === "RESERVED" && u.reservedUntil && u.reservedUntil <= now) {
+              return { ...u, status: "AVAILABLE", reservedById: null, reservedUntil: null };
+            }
+            return u;
+          }),
+        ),
+      ),
     );
     return {
       ...p,
+      phases: p.phases.map((ph) => ({
+        ...ph,
+        buildings: ph.buildings.map((b) => ({
+          ...b,
+          floors: b.floors.map((f) => ({
+            ...f,
+            units: f.units.map((u) =>
+              u.status === "RESERVED" && u.reservedUntil && u.reservedUntil <= now
+                ? { ...u, status: "AVAILABLE", reservedById: null, reservedUntil: null }
+                : u,
+            ),
+          })),
+        })),
+      })),
       minPriceRupees: Money.fromPaisa(p.minPricePaisa).toWholeRupees(),
       maxPriceRupees: Money.fromPaisa(p.maxPricePaisa).toWholeRupees(),
       unitCounts: {
@@ -84,6 +109,14 @@ export async function reserveUnitAtomic(
   const expiresAt = new Date(now.getTime() + input.holdMinutes * 60 * 1000);
 
   const reservation = await db.$transaction(async (tx) => {
+    // Acquire PostgreSQL row-level exclusive lock on the target unit
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "ProjectUnit" WHERE id = ${input.unitId} FOR UPDATE
+    `;
+    if (locked.length === 0) {
+      throw new AppError("NOT_FOUND", "Project unit not found", 404);
+    }
+
     // Release any stale expired reservation on this specific unit first
     await tx.unitReservation.updateMany({
       where: { unitId: input.unitId, status: "ACTIVE", expiresAt: { lte: now } },
