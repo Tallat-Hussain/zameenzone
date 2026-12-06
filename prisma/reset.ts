@@ -1,97 +1,20 @@
+import "dotenv/config";
 import { db } from "../src/lib/db";
 
 async function resetDatabase() {
-  console.log("Resetting ZAMEENZONE database...");
-  await db.$transaction([
-    db.jobRun.deleteMany(),
-    db.outboxMessage.deleteMany(),
-    db.auditLog.deleteMany(),
-    db.approvalRequest.deleteMany(),
-    db.featureFlag.deleteMany(),
-    db.systemConfig.deleteMany(),
-    db.cmsRevision.deleteMany(),
-    db.cmsContent.deleteMany(),
-    db.securityDeposit.deleteMany(),
-    db.propertyInspection.deleteMany(),
-    db.maintenanceRequest.deleteMany(),
-    db.rentSchedule.deleteMany(),
-    db.tenancy.deleteMany(),
-    db.marketIndex.deleteMany(),
-    db.valuationReport.deleteMany(),
-    db.refund.deleteMany(),
-    db.payment.deleteMany(),
-    db.invoice.deleteMany(),
-    db.coupon.deleteMany(),
-    db.promotionCampaign.deleteMany(),
-    db.subscription.deleteMany(),
-    db.packagePlan.deleteMany(),
-    db.ticketMessage.deleteMany(),
-    db.supportTicket.deleteMany(),
-    db.ownershipDispute.deleteMany(),
-    db.fraudReport.deleteMany(),
-    db.badgeGrant.deleteMany(),
-    db.verificationDecision.deleteMany(),
-    db.verificationEvidence.deleteMany(),
-    db.verificationRequest.deleteMany(),
-    db.constructionUpdate.deleteMany(),
-    db.installmentPlan.deleteMany(),
-    db.unitReservation.deleteMany(),
-    db.projectUnit.deleteMany(),
-    db.projectFloor.deleteMany(),
-    db.projectBuilding.deleteMany(),
-    db.projectPhase.deleteMany(),
-    db.developerProject.deleteMany(),
-    db.commissionRecord.deleteMany(),
-    db.followUp.deleteMany(),
-    db.leadActivity.deleteMany(),
-    db.lead.deleteMany(),
-    db.crmCustomer.deleteMany(),
-    db.review.deleteMany(),
-    db.notificationPreference.deleteMany(),
-    db.notification.deleteMany(),
-    db.offerHistory.deleteMany(),
-    db.propertyOffer.deleteMany(),
-    db.appointment.deleteMany(),
-    db.availabilitySlot.deleteMany(),
-    db.message.deleteMany(),
-    db.conversation.deleteMany(),
-    db.enquiry.deleteMany(),
-    db.savedSearch.deleteMany(),
-    db.collectionItem.deleteMany(),
-    db.collection.deleteMany(),
-    db.favorite.deleteMany(),
-    db.wantedAd.deleteMany(),
-    db.listingPriceHistory.deleteMany(),
-    db.listingStatusHistory.deleteMany(),
-    db.listingVersion.deleteMany(),
-    db.listingMedia.deleteMany(),
-    db.listing.deleteMany(),
-    db.property.deleteMany(),
-    db.nearbyPoi.deleteMany(),
-    db.gisLayerVersion.deleteMany(),
-    db.plotPolygon.deleteMany(),
-    db.societyBlock.deleteMany(),
-    db.societyPhase.deleteMany(),
-    db.society.deleteMany(),
-    db.locationNode.deleteMany(),
-    db.organizationMember.deleteMany(),
-    db.agencyBranch.deleteMany(),
-    db.organization.deleteMany(),
-    db.retentionPolicy.deleteMany(),
-    db.legalHold.deleteMany(),
-    db.deletionRequest.deleteMany(),
-    db.dataExportRequest.deleteMany(),
-    db.consentRecord.deleteMany(),
-    db.userPreference.deleteMany(),
-    db.userProfile.deleteMany(),
-    db.blockedUser.deleteMany(),
-    db.loginHistory.deleteMany(),
-    db.otpChallenge.deleteMany(),
-    db.session.deleteMany(),
-    db.userRole.deleteMany(),
-    db.user.deleteMany(),
-  ]);
-  console.log("Database reset complete.");
+  console.log("Resetting ZAMEENZONE PostgreSQL database...");
+  const tables = await db.$queryRaw<Array<{ tablename: string }>>`
+    SELECT tablename
+    FROM pg_tables
+    WHERE schemaname = 'public'
+      AND tablename <> '_prisma_migrations'
+  `;
+
+  if (tables.length > 0) {
+    const quoted = tables.map((t) => `"${t.tablename.replace(/"/g, "")}"`).join(", ");
+    await db.$executeRawUnsafe(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE;`);
+  }
+  console.log("Database reset complete (zero user or business data).");
 }
 
 resetDatabase()

@@ -165,7 +165,7 @@ export default function AgentPortalPage() {
           <CardHeader><CardTitle>My Inventory ({myListings.length})</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-xs">
             {myListings.length === 0 ? (
-              <p className="text-slate-500">Sign in as agent1@zameenzone.pk or seller@zameenzone.pk to manage listings.</p>
+              <p className="text-slate-500">No listings yet. Sign in as an Agent, Agency Owner, or Seller and click + New Listing.</p>
             ) : (
               myListings.map((l) => (
                 <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3">

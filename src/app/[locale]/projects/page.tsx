@@ -84,7 +84,7 @@ export default function ProjectsPage() {
             Browse Project &gt; Phase &gt; Building &gt; Floor &gt; Unit inventory with atomic concurrency-safe reservations.
           </p>
         </div>
-        <Badge variant="gold">DEMO INVENTORY</Badge>
+        <Badge variant="emerald">LIVE INVENTORY</Badge>
       </div>
 
       {msg && (
@@ -103,6 +103,15 @@ export default function ProjectsPage() {
             <div key={n} className="h-56 animate-pulse rounded-xl bg-slate-200" />
           ))}
         </div>
+      ) : projects.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <p className="text-sm font-semibold text-slate-800">No developer projects published yet</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Registered developers can publish projects and unit inventory through the Developer Portal.
+            </p>
+          </CardContent>
+        </Card>
       ) : (
         <div className="space-y-6">
           {projects.map((p) => (

@@ -3,24 +3,27 @@ import { db } from "@/lib/db";
 const MIN_SAMPLE_SIZE = 3; // FR-ANA-014: Suppress unreliable statistics below threshold
 
 export async function getMarketAnalytics(city?: string) {
-  const [indices, activeListings] = await Promise.all([
-    db.marketIndex.findMany({
-      where: city ? { city: { contains: city } } : undefined,
-      orderBy: [{ city: "asc" }, { year: "asc" }],
-    }),
-    db.listing.findMany({
-      where: {
-        status: "PUBLISHED",
-        deletedAt: null,
-        ...(city ? { property: { city: { contains: city } } } : {}),
-      },
-      include: { property: true },
-    }),
-  ]);
+  const now = new Date();
+  const activeListings = await db.listing.findMany({
+    where: {
+      status: "PUBLISHED",
+      deletedAt: null,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      ...(city ? { property: { city: { contains: city, mode: "insensitive" } } } : {}),
+    },
+    include: { property: true },
+    orderBy: { publishedAt: "asc" },
+  });
 
   const cityGroups = new Map<
     string,
-    { salePricesPerSqFt: number[]; rentPricesMonthly: number[]; saleCount: number; rentCount: number }
+    {
+      salePricesPerSqFt: number[];
+      rentPricesMonthly: number[];
+      saleCount: number;
+      rentCount: number;
+      byPeriod: Map<string, number[]>;
+    }
   >();
 
   for (const l of activeListings) {
@@ -30,11 +33,18 @@ export async function getMarketAnalytics(city?: string) {
       rentPricesMonthly: [],
       saleCount: 0,
       rentCount: 0,
+      byPeriod: new Map<string, number[]>(),
     };
     const rupees = Number(l.pricePaisa) / 100;
     if (l.purpose === "SALE" && l.property.normalizedAreaSqFt > 0) {
-      grp.salePricesPerSqFt.push(rupees / l.property.normalizedAreaSqFt);
+      const ppsf = rupees / l.property.normalizedAreaSqFt;
+      grp.salePricesPerSqFt.push(ppsf);
       grp.saleCount++;
+      const d = l.publishedAt ?? l.createdAt;
+      const period = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+      const arr = grp.byPeriod.get(period) ?? [];
+      arr.push(ppsf);
+      grp.byPeriod.set(period, arr);
     } else if (l.purpose === "RENT") {
       grp.rentPricesMonthly.push(rupees);
       grp.rentCount++;
@@ -52,7 +62,7 @@ export async function getMarketAnalytics(city?: string) {
         avgPricePerSqFt: null,
         avgMonthlyRent: null,
         estimatedYieldPct: null,
-        note: `Suppressed: fewer than ${MIN_SAMPLE_SIZE} sale samples (FR-ANA-014)`,
+        note: `Not enough data yet (minimum ${MIN_SAMPLE_SIZE} active sale listings required, FR-ANA-014).`,
       };
     }
     const avgPpsf =
@@ -71,16 +81,38 @@ export async function getMarketAnalytics(city?: string) {
       avgPricePerSqFt: Math.round(avgPpsf),
       avgMonthlyRent: avgRent !== null ? Math.round(avgRent) : null,
       estimatedYieldPct: estYield,
-      note: "Computed from active asking listings (not completed deed registries)",
+      note: "Computed strictly from live active asking listings (not completed deed registries).",
     };
   });
 
+  // Build real time-series index only for cities meeting MIN_SAMPLE_SIZE
+  const indices: Array<{ city: string; period: string; avgPricePerSqFt: number; sampleSize: number }> = [];
+  for (const [cityName, grp] of cityGroups.entries()) {
+    if (grp.saleCount < MIN_SAMPLE_SIZE) continue;
+    for (const [period, vals] of Array.from(grp.byPeriod.entries()).sort(([a], [b]) => a.localeCompare(b))) {
+      if (vals.length === 0) continue;
+      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+      indices.push({
+        city: cityName,
+        period,
+        avgPricePerSqFt: Math.round(avg),
+        sampleSize: vals.length,
+      });
+    }
+  }
+
+  const hasEnoughData = cityStats.some((c) => !c.suppressed);
+
   return {
+    hasEnoughData,
+    minSampleSize: MIN_SAMPLE_SIZE,
     indices,
     cityStats,
     methodology:
-      "Asking Price Index (base 2021 = 100, illustrative demo series) and active listing price/sq.ft averages. Statistics with sample size < 3 are suppressed per FR-ANA-014.",
-    isDemoNotice: "Demo / Illustrative market index data — not official transaction evidence.",
+      "Computed live from active published asking listings. Cities with fewer than 3 sale samples are suppressed per FR-ANA-014.",
+    emptyMessage: hasEnoughData
+      ? null
+      : "Not enough data yet. City indices and averages appear once at least 3 active sale listings exist in a city.",
   };
 }
 

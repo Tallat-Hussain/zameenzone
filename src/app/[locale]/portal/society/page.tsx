@@ -51,7 +51,7 @@ export default function SocietyPortalPage() {
     });
     const json = await res.json();
     if (!res.ok) {
-      setMsg(json.error?.message || "Sign in as society@zameenzone.pk or admin to upload GIS layers.");
+      setMsg(json.error?.message || "Sign in with a Housing Society Representative account to upload GIS layers.");
       return;
     }
     setMsg(`Imported ${json.data.importedCount} plot(s). Overlaps detected: ${json.data.overlapCount}.`);

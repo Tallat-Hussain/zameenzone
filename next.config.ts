@@ -26,7 +26,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["argon2", "sharp"],
+  serverExternalPackages: ["sharp"],
   images: {
     unoptimized: true,
   },

@@ -48,7 +48,7 @@ export default function SupportPortalPage() {
 
       <div className="mt-6 space-y-4">
         {tickets.length === 0 ? (
-          <Card><CardContent className="py-8 text-sm text-slate-500">Sign in as support@zameenzone.pk (MFA required) to manage all tickets.</CardContent></Card>
+          <Card><CardContent className="py-8 text-sm text-slate-500">Sign in with a Support Officer account (MFA required) to manage support tickets.</CardContent></Card>
         ) : (
           tickets.map((t) => (
             <Card key={t.id}>

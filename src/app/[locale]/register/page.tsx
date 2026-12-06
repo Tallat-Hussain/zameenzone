@@ -57,7 +57,7 @@ export default function RegisterPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Create ZAMEENZONE Account</CardTitle>
-          <p className="text-xs text-slate-600">OTP verification codes are delivered to /dev/outbox in sandbox mode.</p>
+          <p className="text-xs text-slate-600">A 6-digit verification code will be sent to your email address.</p>
         </CardHeader>
         <CardContent>
           {error && (

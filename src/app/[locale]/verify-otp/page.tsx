@@ -37,10 +37,7 @@ function VerifyOtpInner() {
       <CardHeader>
         <CardTitle>Verify OTP Code</CardTitle>
         <p className="text-xs text-slate-600">
-          Find your sandbox OTP in{" "}
-          <Link href={`/${locale}/dev/outbox`} className="font-semibold text-[#0B4F3E] underline">
-            /dev/outbox
-          </Link>.
+          Enter the 6-digit verification code sent to your registered email address.
         </p>
       </CardHeader>
       <CardContent>

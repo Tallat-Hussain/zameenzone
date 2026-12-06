@@ -53,7 +53,10 @@ export async function POST(request: NextRequest) {
         channel: isPhone ? "SMS" : "EMAIL",
       });
     }
-    return ok({ requested: true, outboxHint: "If account exists, reset OTP sent (see /dev/outbox)" });
+    return ok({
+      requested: true,
+      message: "If an account exists, a password reset code has been dispatched.",
+    });
   } catch (err) {
     return handleApiError(err);
   }

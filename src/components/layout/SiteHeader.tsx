@@ -7,6 +7,8 @@ export function SiteHeader({ user }: { user?: { fullName: string; roles: string[
   const t = useTranslations("nav");
   const locale = useLocale();
   const prefix = `/${locale}`;
+  const showDevOutbox =
+    process.env.NODE_ENV === "development" && process.env.ENABLE_DEV_OUTBOX === "true";
 
   const navLinks = [
     { href: `${prefix}`, label: t("home") },
@@ -28,14 +30,16 @@ export function SiteHeader({ user }: { user?: { fullName: string; roles: string[
       </a>
       <div className="bg-[#0B4F3E] px-4 py-1.5 text-xs text-emerald-50">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <span>
-            ZAMEENZONE Pakistan — Sahiwal Pilot &amp; Nationwide Marketplace (Sandbox Demo Environment)
+          <span className="truncate">
+            ZAMEENZONE Pakistan — Sahiwal Pilot &amp; Nationwide Marketplace
           </span>
-          <div className="flex items-center gap-4">
-            <Link href={`${prefix}/dev/outbox`} className="inline-flex items-center gap-1 hover:underline">
-              <MailCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t("outbox")}</span>
-            </Link>
+          <div className="flex items-center gap-4 shrink-0">
+            {showDevOutbox && (
+              <Link href={`${prefix}/dev/outbox`} className="inline-flex items-center gap-1 hover:underline">
+                <MailCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t("outbox")}</span>
+              </Link>
+            )}
             <Link href="/api/docs" className="hover:underline">
               API Docs
             </Link>
@@ -43,16 +47,16 @@ export function SiteHeader({ user }: { user?: { fullName: string; roles: string[
         </div>
       </div>
 
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
-        <Link href={prefix} className="flex items-center gap-2.5 shrink-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0B4F3E] text-white">
-            <Building2 className="h-5 w-5" aria-hidden="true" />
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
+        <Link href={prefix} className="flex items-center gap-2 min-w-0">
+          <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-[#0B4F3E] text-white">
+            <Building2 className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
           </div>
-          <div>
-            <span className="font-display block text-lg font-bold tracking-tight text-[#0B4F3E]">
+          <div className="min-w-0">
+            <span className="font-display block text-base sm:text-lg font-bold tracking-tight text-[#0B4F3E] truncate">
               ZAMEENZONE
             </span>
-            <span className="block text-[10px] font-medium uppercase tracking-wider text-[#C4872C]">
+            <span className="hidden sm:block text-[10px] font-medium uppercase tracking-wider text-[#C4872C]">
               Pakistan Property Portal
             </span>
           </div>
@@ -70,34 +74,34 @@ export function SiteHeader({ user }: { user?: { fullName: string; roles: string[
           ))}
         </nav>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <LanguageSwitcher />
           {user ? (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Link
                 href={`${prefix}/dashboard`}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
               >
                 {t("dashboard")}
               </Link>
               <Link
                 href={`${prefix}/portal`}
-                className="rounded-lg bg-[#0B4F3E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#083B2E]"
+                className="rounded-lg bg-[#0B4F3E] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#083B2E]"
               >
                 {t("portals")}
               </Link>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Link
                 href={`${prefix}/login`}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
               >
                 {t("login")}
               </Link>
               <Link
                 href={`${prefix}/register`}
-                className="rounded-lg bg-[#0B4F3E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#083B2E]"
+                className="rounded-lg bg-[#0B4F3E] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#083B2E]"
               >
                 {t("register")}
               </Link>

@@ -57,7 +57,7 @@ export function ListingDetailActions({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error?.message || "Failed to send enquiry");
-      setFeedback({ ok: true, text: "Enquiry sent & acknowledged! Check /dev/outbox or Dashboard." });
+      setFeedback({ ok: true, text: "Enquiry sent & acknowledged! Check your Dashboard > Messages." });
     } catch (err) {
       setFeedback({ ok: false, text: err instanceof Error ? err.message : "Error" });
     } finally {

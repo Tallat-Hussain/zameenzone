@@ -1,10 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ============================================================================
@@ -21,6 +23,8 @@ model User {
   phoneVerified       Boolean  @default(false)
   mfaEnabled          Boolean  @default(false)
   mfaSecretEncrypted  String?
+  mustChangePassword  Boolean  @default(false)
+  mustEnrollMfa       Boolean  @default(false)
   status              String   @default("ACTIVE") // ACTIVE | SUSPENDED | DELETED
   verificationLevel   Int      @default(1) // 0..5 per SRS §3
   cnicEncrypted       String?
@@ -91,23 +95,54 @@ model UserRole {
 }
 
 model Session {
-  id          String   @id @default(cuid())
-  userId      String
-  tokenHash   String   @unique
-  mfaVerified Boolean  @default(false)
-  ipAddress   String?
-  userAgent   String?
-  deviceLabel String?
-  suspicious  Boolean  @default(false)
-  expiresAt   DateTime
-  revokedAt   DateTime?
-  createdAt   DateTime @default(now())
-  lastSeenAt  DateTime @default(now())
+  id               String    @id @default(cuid())
+  userId           String
+  tokenHash        String    @unique
+  surface          String    @default("public") // public | admin
+  mfaVerified      Boolean   @default(false)
+  stepUpVerifiedAt DateTime?
+  ipAddress        String?
+  userAgent        String?
+  deviceLabel      String?
+  suspicious       Boolean   @default(false)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  lastSeenAt       DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([userId, surface, revokedAt])
   @@index([expiresAt])
+}
+
+model StaffInvitation {
+  id             String    @id @default(cuid())
+  email          String
+  fullName       String
+  role           String
+  organizationId String?
+  invitedById    String
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+model PasswordSetupToken {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  purpose    String    // BOOTSTRAP_ADMIN | STAFF_INVITE | PASSWORD_RESET
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, purpose])
 }
 
 model OtpChallenge {
@@ -485,6 +520,9 @@ model Property {
   floors             Int      @default(1)
   constructionYear   Int?
   condition          String   @default("GOOD") // BRAND_NEW | EXCELLENT | GOOD | RENOVATION_NEEDED | UNDER_CONSTRUCTION
+  furnished          Boolean  @default(false)
+  phaseName          String?
+  blockName          String?
   ownershipType      String   @default("FREEHOLD") // FREEHOLD | LEASEHOLD | ALLOTMENT | POWER_OF_ATTORNEY
   possessionStatus   String   @default("READY") // READY | UNDER_CONSTRUCTION | ON_INSTALLMENTS
   amenitiesJson      String   @default("[]")
@@ -496,6 +534,14 @@ model Property {
   owner     User       @relation(fields: [ownerId], references: [id])
   listings  Listing[]
   tenancies Tenancy[]
+
+  @@index([city, category, subType])
+  @@index([city, locality])
+  @@index([normalizedAreaSqFt])
+  @@index([bedrooms, bathrooms])
+  @@index([furnished])
+  @@index([condition])
+  @@index([latitude, longitude])
 }
 
 model Listing {
@@ -557,7 +603,12 @@ model Listing {
   disputes      OwnershipDispute[]
   promotions    PromotionCampaign[]
 
-  @@index([status, purpose])
+  @@index([status, deletedAt, purpose, expiresAt])
+  @@index([status, deletedAt, pricePaisa])
+  @@index([status, deletedAt, publishedAt])
+  @@index([status, isSponsored, publishedAt])
+  @@index([relationshipToProp])
+  @@index([createdAt])
   @@index([authorId])
   @@index([organizationId])
   @@index([societyId])
@@ -1243,18 +1294,23 @@ model Invoice {
 }
 
 model Payment {
-  id               String   @id @default(cuid())
-  invoiceId        String
-  idempotencyKey   String   @unique
-  gateway          String   // SANDBOX_CARD | JAZZCASH_MOCK | EASYPAISA_MOCK | RAAST_MOCK
-  gatewayRef       String?
-  capturedPaisa    BigInt   @default(0)
-  refundedPaisa    BigInt   @default(0)
-  status           String   @default("INITIATED") // INITIATED | CAPTURED | FAILED | REFUNDED
-  webhookProcessed Boolean  @default(false)
-  receiptNumber    String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id                String    @id @default(cuid())
+  invoiceId         String
+  idempotencyKey    String    @unique
+  gateway           String    // SANDBOX_CARD | JAZZCASH_MOCK | EASYPAISA_MOCK | RAAST_MOCK | MANUAL_BANK
+  gatewayRef        String?
+  capturedPaisa     BigInt    @default(0)
+  refundedPaisa     BigInt    @default(0)
+  status            String    @default("INITIATED") // INITIATED | PENDING_VERIFICATION | CAPTURED | FAILED | REFUNDED
+  webhookProcessed  Boolean   @default(false)
+  receiptNumber     String?
+  receiptStorageKey String?
+  bankReference     String?
+  verifiedById      String?
+  verifiedAt        DateTime?
+  rejectionReason   String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   refunds Refund[]
@@ -1488,4 +1544,37 @@ model JobRun {
   summary    String
   durationMs Int
   ranAt      DateTime @default(now())
+}
+
+model RateLimitBucket {
+  key         String   @id
+  count       Int      @default(0)
+  windowStart DateTime
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}
+
+model NotificationTemplate {
+  key       String   @id
+  channel   String   // EMAIL | SMS | IN_APP
+  subject   String?
+  bodyEn    String
+  bodyUr    String?
+  updatedAt DateTime @updatedAt
+}
+
+model PropertyTaxonomy {
+  id          String  @id @default(cuid())
+  kind        String  // PURPOSE | CATEGORY | SUBTYPE | AMENITY | MARLA_STANDARD
+  code        String
+  labelEn     String
+  labelUr     String?
+  parentCode  String?
+  metaJson    String  @default("{}")
+  sortOrder   Int     @default(0)
+  active      Boolean @default(true)
+
+  @@unique([kind, code])
+  @@index([kind, active])
 }

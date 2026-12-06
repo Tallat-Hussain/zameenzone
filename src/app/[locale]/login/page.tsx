@@ -15,6 +15,10 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [needsMfa, setNeedsMfa] = useState(false);
+  const [enrollStep, setEnrollStep] = useState(false);
+  const [mfaSecret, setMfaSecret] = useState("");
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [enrollCode, setEnrollCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -35,6 +39,22 @@ export default function LoginPage() {
         }
         throw new Error(json.error?.message || "Sign in failed");
       }
+
+      if (json.data?.mfaEnrollmentRequired) {
+        const initRes = await fetch("/api/v1/auth/mfa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "INIT_SETUP" }),
+        });
+        const initJson = await initRes.json();
+        if (initRes.ok) {
+          setMfaSecret(initJson.data.secret);
+          setQrDataUrl(initJson.data.qrDataUrl ?? null);
+          setEnrollStep(true);
+          return;
+        }
+      }
+
       router.push(`/${locale}/dashboard`);
       router.refresh();
     } catch (err) {
@@ -44,12 +64,39 @@ export default function LoginPage() {
     }
   }
 
+  async function handleEnrollConfirm(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/v1/auth/mfa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "CONFIRM_ENABLE", code: enrollCode }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || "Invalid TOTP code");
+      router.push(`/${locale}/dashboard`);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "MFA enrollment failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-md px-4 py-12">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Sign In to ZAMEENZONE</CardTitle>
-          <p className="text-xs text-slate-600">Sign in with email or phone. Staff accounts require TOTP MFA.</p>
+          <CardTitle className="text-xl">
+            {enrollStep ? "Complete Mandatory MFA Enrollment" : "Sign In to ZAMEENZONE"}
+          </CardTitle>
+          <p className="text-xs text-slate-600">
+            {enrollStep
+              ? "Scan the QR code in your authenticator app and enter the 6-digit verification code."
+              : "Sign in with your email or mobile number. Staff accounts require TOTP MFA."}
+          </p>
         </CardHeader>
         <CardContent className="space-y-4">
           {error && (
@@ -58,63 +105,79 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-3">
-            <div>
-              <label htmlFor="login-id" className="mb-1 block text-xs font-medium text-slate-600">
-                Email or Phone
-              </label>
+          {enrollStep ? (
+            <form onSubmit={handleEnrollConfirm} className="space-y-3">
+              {qrDataUrl && (
+                <div className="flex justify-center rounded-lg border border-slate-200 bg-white p-3">
+                  <img src={qrDataUrl} alt="TOTP QR Code" className="h-44 w-44" />
+                </div>
+              )}
+              <p className="rounded bg-slate-50 p-2 text-center font-mono text-xs text-slate-800">
+                Secret: {mfaSecret}
+              </p>
               <Input
-                id="login-id"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="customer@zameenzone.pk"
-                required
-              />
-            </div>
-            <div>
-              <label htmlFor="login-pw" className="mb-1 block text-xs font-medium text-slate-600">
-                Password
-              </label>
-              <Input
-                id="login-pw"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label htmlFor="login-totp" className="mb-1 block text-xs font-medium text-slate-600">
-                TOTP MFA Code {needsMfa ? "(Required)" : "(Staff / MFA accounts only)"}
-              </label>
-              <Input
-                id="login-totp"
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
+                value={enrollCode}
+                onChange={(e) => setEnrollCode(e.target.value)}
                 placeholder="6-digit authenticator code"
+                required
               />
-            </div>
-            <Button type="submit" disabled={busy} className="w-full">
-              {busy ? "Signing in..." : "Sign In"}
-            </Button>
-          </form>
+              <Button type="submit" disabled={busy} className="w-full">
+                {busy ? "Verifying..." : "Verify & Complete Sign In"}
+              </Button>
+            </form>
+          ) : (
+            <>
+              <form onSubmit={handleSubmit} className="space-y-3">
+                <div>
+                  <label htmlFor="login-id" className="mb-1 block text-xs font-medium text-slate-600">
+                    Email or Phone
+                  </label>
+                  <Input
+                    id="login-id"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="you@example.com"
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="login-pw" className="mb-1 block text-xs font-medium text-slate-600">
+                    Password
+                  </label>
+                  <Input
+                    id="login-pw"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="login-totp" className="mb-1 block text-xs font-medium text-slate-600">
+                    TOTP MFA Code {needsMfa ? "(Required)" : "(If MFA enabled)"}
+                  </label>
+                  <Input
+                    id="login-totp"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    placeholder="6-digit authenticator code"
+                  />
+                </div>
+                <Button type="submit" disabled={busy} className="w-full">
+                  {busy ? "Signing in..." : "Sign In"}
+                </Button>
+              </form>
 
-          <div className="flex justify-between text-xs text-slate-600">
-            <Link href={`/${locale}/register`} className="font-semibold text-[#0B4F3E] hover:underline">
-              Create Account
-            </Link>
-            <Link href={`/${locale}/reset-password`} className="hover:underline">
-              Forgot Password?
-            </Link>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 space-y-1">
-            <p className="font-semibold text-slate-800">Demo Seeded Accounts (Password: Zameen@2026!)</p>
-            <p>Customer: <code>customer@zameenzone.pk</code></p>
-            <p>Agent (Org 1): <code>agent1@zameenzone.pk</code></p>
-            <p>Developer: <code>developer@zameenzone.pk</code></p>
-            <p>Admin / Verifier / Finance (MFA Secret: <code>JBSWY3DPEHPK3PXP</code>): <code>admin@zameenzone.pk</code>, <code>verifier@zameenzone.pk</code>, <code>finance@zameenzone.pk</code></p>
-          </div>
+              <div className="flex justify-between text-xs text-slate-600">
+                <Link href={`/${locale}/register`} className="font-semibold text-[#0B4F3E] hover:underline">
+                  Create Account
+                </Link>
+                <Link href={`/${locale}/reset-password`} className="hover:underline">
+                  Forgot Password?
+                </Link>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

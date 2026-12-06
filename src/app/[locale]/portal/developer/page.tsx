@@ -49,7 +49,7 @@ export default function DeveloperPortalPage() {
     });
     const json = await res.json();
     if (!res.ok) {
-      setMsg(json.error?.message || "Sign in as developer@zameenzone.pk to create projects.");
+      setMsg(json.error?.message || "Sign in with a Developer account to create projects.");
       return;
     }
     setName("");

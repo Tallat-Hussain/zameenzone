@@ -72,7 +72,7 @@ export default function FinancePortalPage() {
 
       <div className="mt-6 space-y-3">
         {invoices.length === 0 ? (
-          <Card><CardContent className="py-8 text-sm text-slate-500">Sign in as finance@zameenzone.pk (MFA required) to inspect all invoices and initiate refunds.</CardContent></Card>
+          <Card><CardContent className="py-8 text-sm text-slate-500">Sign in with a Finance Officer account (MFA required) to inspect invoices and process refunds.</CardContent></Card>
         ) : (
           invoices.map((inv) => (
             <Card key={inv.id}>

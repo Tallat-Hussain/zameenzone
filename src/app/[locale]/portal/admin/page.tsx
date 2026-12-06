@@ -66,7 +66,7 @@ export default function AdminPortalPage() {
       <div className="mx-auto max-w-2xl px-4 py-12">
         <Card>
           <CardContent className="py-10 text-center text-sm text-red-700">
-            {error}. Sign in as admin@zameenzone.pk with TOTP code (secret: JBSWY3DPEHPK3PXP).
+            {error}. Sign in with an authorized Administrator account with TOTP MFA enabled.
           </CardContent>
         </Card>
       </div>

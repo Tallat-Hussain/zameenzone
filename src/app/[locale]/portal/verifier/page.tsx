@@ -125,7 +125,7 @@ export default function VerifierPortalPage() {
           <CardHeader><CardTitle>Moderation Queue ({modQueue.length})</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-xs">
             {modQueue.length === 0 ? (
-              <p className="text-slate-500">Sign in as verifier@zameenzone.pk or admin@zameenzone.pk to moderate submitted listings.</p>
+              <p className="text-slate-500">No submitted listings in the moderation queue. Verifier or Compliance access (with MFA) is required.</p>
             ) : (
               modQueue.map((l) => (
                 <div key={l.id} className="rounded border border-slate-200 p-3 space-y-2">

@@ -1,6 +1,7 @@
-import argon2 from "argon2";
+import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { authenticator } from "otplib";
+import QRCode from "qrcode";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/api-response";
 import {
@@ -14,16 +15,20 @@ import { getAdapters } from "@/adapters/registry";
 import { Role, STAFF_ROLES } from "@/lib/constants";
 import { getEnv } from "@/lib/env";
 
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const PUBLIC_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const OTP_TTL_MS = 15 * 60 * 1000;
 
 export async function hashPassword(plain: string): Promise<string> {
-  return argon2.hash(plain, { type: argon2.argon2id });
+  return bcrypt.hash(plain, 12);
 }
 
 export async function verifyPassword(hash: string, plain: string): Promise<boolean> {
   try {
-    return await argon2.verify(hash, plain);
+    if (hash.startsWith("$2")) {
+      return await bcrypt.compare(plain, hash);
+    }
+    return false;
   } catch {
     return false;
   }
@@ -59,14 +64,14 @@ export async function issueOtpChallenge(params: {
       to: params.target,
       subject: `ZAMEENZONE Verification Code (${params.purpose})`,
       text: `Your ZAMEENZONE verification code is: ${code}\nThis code expires in 15 minutes.`,
-      meta: { purpose: params.purpose, code },
+      meta: { purpose: params.purpose },
     });
   } else {
     await adapters.smsSender.send({
       to: params.target,
       body: `ZAMEENZONE OTP (${params.purpose}): ${code}. Valid for 15 minutes.`,
       channel: "SMS",
-      meta: { purpose: params.purpose, code },
+      meta: { purpose: params.purpose },
     });
   }
 
@@ -164,13 +169,18 @@ export async function registerUser(
     channel: "EMAIL",
   });
 
+  // Only issue SMS OTP when feature flag sms_otp_enabled is true (or dev outbox enabled)
   if (created.user.phone) {
-    await issueOtpChallenge({
-      userId: created.user.id,
-      target: created.user.phone,
-      purpose: "REGISTER_PHONE",
-      channel: "SMS",
-    });
+    const smsFlag = await db.featureFlag.findUnique({ where: { key: "sms_otp_enabled" } }).catch(() => null);
+    const env = getEnv();
+    if (smsFlag?.enabled || (env.NODE_ENV === "development" && env.ENABLE_DEV_OUTBOX)) {
+      await issueOtpChallenge({
+        userId: created.user.id,
+        target: created.user.phone,
+        purpose: "REGISTER_PHONE",
+        channel: "SMS",
+      });
+    }
   }
 
   await writeAuditLog({
@@ -188,7 +198,7 @@ export async function registerUser(
     email: created.user.email,
     phone: created.user.phone,
     verificationRequired: true,
-    outboxHint: "Check /dev/outbox for OTP codes in sandbox mode",
+    message: "Verification code sent to your email address.",
   };
 }
 
@@ -237,7 +247,10 @@ export async function verifyOtpCode(
     if (user) {
       const emailVerified = input.purpose === "REGISTER_EMAIL" ? true : user.emailVerified;
       const phoneVerified = input.purpose === "REGISTER_PHONE" ? true : user.phoneVerified;
-      const nextLevel = emailVerified && (phoneVerified || !user.phone) ? Math.max(user.verificationLevel, 2) : user.verificationLevel;
+      const nextLevel =
+        emailVerified && (phoneVerified || !user.phone)
+          ? Math.max(user.verificationLevel, 2)
+          : user.verificationLevel;
 
       await db.user.update({
         where: { id: user.id },
@@ -260,8 +273,9 @@ export async function verifyOtpCode(
 
 export async function loginUser(
   input: { identifier: string; password: string; totpCode?: string },
-  meta: { ipAddress: string; userAgent: string },
+  meta: { ipAddress: string; userAgent: string; surface?: "public" | "admin" },
 ) {
+  const surface = meta.surface ?? "public";
   const normalized = input.identifier.trim().toLowerCase();
   const user = await db.user.findFirst({
     where: {
@@ -276,6 +290,13 @@ export async function loginUser(
   }
   if (user.status !== "ACTIVE") {
     throw new AppError("ACCOUNT_SUSPENDED", "This account is suspended or inactive", 403);
+  }
+  if (user.mustChangePassword) {
+    throw new AppError(
+      "PASSWORD_SETUP_REQUIRED",
+      "Please complete your password setup using the link sent to your email.",
+      403,
+    );
   }
 
   const validPw = await verifyPassword(user.passwordHash, input.password);
@@ -293,10 +314,16 @@ export async function loginUser(
   }
 
   const isStaff = user.roles.some((r) => STAFF_ROLES.includes(r.role as Role));
+  if (surface === "admin" && !isStaff) {
+    throw new AppError("FORBIDDEN", "Staff credentials are required for the admin surface", 403);
+  }
+
   const env = getEnv();
   const skipStaffMfa = env.DEV_SKIP_STAFF_MFA && env.NODE_ENV !== "production";
 
   let mfaVerified = false;
+  let mfaEnrollmentRequired = false;
+
   if (user.mfaEnabled) {
     if (!input.totpCode) {
       throw new AppError("MFA_REQUIRED", "TOTP verification code is required", 403, { mfaRequired: true });
@@ -317,15 +344,19 @@ export async function loginUser(
     }
     mfaVerified = true;
   } else if (isStaff && !skipStaffMfa) {
-    // Staff without MFA cannot assume staff privileges (TC-019)
-    throw new AppError(
-      "STAFF_MFA_REQUIRED",
-      "Staff accounts require MFA setup before signing in",
-      403,
-    );
+    if (user.mustEnrollMfa) {
+      // Allow creating a restricted onboarding session (mfaVerified = false) so user can enroll MFA immediately;
+      // can() continues to deny all staff/admin actions until MFA enrollment is completed.
+      mfaEnrollmentRequired = true;
+    } else {
+      throw new AppError(
+        "STAFF_MFA_REQUIRED",
+        "Staff accounts require MFA setup before signing in",
+        403,
+      );
+    }
   }
 
-  // Detect suspicious login: new IP + userAgent unseen in past 5 successful logins
   const priorSuccess = await db.loginHistory.findMany({
     where: { userId: user.id, success: true },
     orderBy: { createdAt: "desc" },
@@ -337,13 +368,16 @@ export async function loginUser(
 
   const rawToken = generateOpaqueToken(32);
   const tokenHash = sha256Hex(rawToken);
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const ttlMs = surface === "admin" ? ADMIN_SESSION_TTL_MS : PUBLIC_SESSION_TTL_MS;
+  const expiresAt = new Date(Date.now() + ttlMs);
 
   const session = await db.session.create({
     data: {
       userId: user.id,
       tokenHash,
+      surface,
       mfaVerified,
+      stepUpVerifiedAt: mfaVerified ? new Date() : null,
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
       deviceLabel: meta.userAgent.slice(0, 60),
@@ -370,14 +404,16 @@ export async function loginUser(
         type: "SECURITY",
         title: "New device sign-in detected",
         body: `Sign-in from IP ${meta.ipAddress} (${meta.userAgent.slice(0, 40)}). Review sessions if this wasn't you.`,
-        linkUrl: "/dashboard/security",
+        linkUrl: "/dashboard",
       },
     });
-    await getAdapters().emailSender.send({
-      to: user.email,
-      subject: "ZAMEENZONE Security Alert: New Sign-In",
-      text: `A sign-in to your account occurred from ${meta.ipAddress}. If this was not you, terminate the session from Dashboard > Security.`,
-    });
+    await getAdapters()
+      .emailSender.send({
+        to: user.email,
+        subject: "ZAMEENZONE Security Alert: New Sign-In",
+        text: `A sign-in to your account occurred from ${meta.ipAddress}. If this was not you, terminate the session from Dashboard > Security.`,
+      })
+      .catch(() => {});
   }
 
   await writeAuditLog({
@@ -386,21 +422,24 @@ export async function loginUser(
     action: "USER_LOGIN",
     resourceType: "Session",
     resourceId: session.id,
-    payload: { suspicious, mfaVerified },
+    payload: { suspicious, mfaVerified, surface, mfaEnrollmentRequired },
     ipAddress: meta.ipAddress,
   });
 
   return {
     token: rawToken,
     sessionId: session.id,
+    surface,
     expiresAt,
     suspicious,
+    mfaEnrollmentRequired,
     user: {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
       roles: user.roles.map((r) => ({ role: r.role, organizationId: r.organizationId })),
       mfaEnabled: user.mfaEnabled,
+      mustEnrollMfa: user.mustEnrollMfa,
       verificationLevel: user.verificationLevel,
     },
   };
@@ -408,8 +447,9 @@ export async function loginUser(
 
 export async function setupOrToggleMfa(
   userId: string,
-  action: "INIT_SETUP" | "CONFIRM_ENABLE" | "DISABLE",
+  action: "INIT_SETUP" | "CONFIRM_ENABLE" | "DISABLE" | "STEP_UP",
   code?: string,
+  sessionId?: string,
 ) {
   const user = await db.user.findUnique({ where: { id: userId }, include: { roles: true } });
   if (!user) throw new AppError("NOT_FOUND", "User not found", 404);
@@ -417,11 +457,12 @@ export async function setupOrToggleMfa(
   if (action === "INIT_SETUP") {
     const secret = authenticator.generateSecret();
     const otpauthUrl = authenticator.keyuri(user.email, "ZAMEENZONE", secret);
+    const qrDataUrl = await QRCode.toDataURL(otpauthUrl).catch(() => null);
     await db.user.update({
       where: { id: userId },
       data: { mfaSecretEncrypted: encryptSensitive(secret) },
     });
-    return { secret, otpauthUrl };
+    return { secret, otpauthUrl, qrDataUrl };
   }
 
   if (action === "CONFIRM_ENABLE") {
@@ -432,8 +473,18 @@ export async function setupOrToggleMfa(
     if (!authenticator.check(code, secret)) {
       throw new AppError("INVALID_MFA_CODE", "Invalid verification code", 400);
     }
-    await db.user.update({ where: { id: userId }, data: { mfaEnabled: true } });
-    await db.session.updateMany({ where: { userId }, data: { mfaVerified: true } });
+    await db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { mfaEnabled: true, mustEnrollMfa: false },
+      });
+      if (sessionId) {
+        await tx.session.update({
+          where: { id: sessionId },
+          data: { mfaVerified: true, stepUpVerifiedAt: new Date() },
+        });
+      }
+    });
     await writeAuditLog({
       actorId: userId,
       action: "MFA_ENABLED",
@@ -443,6 +494,29 @@ export async function setupOrToggleMfa(
     return { mfaEnabled: true };
   }
 
+  if (action === "STEP_UP") {
+    if (!user.mfaEnabled || !user.mfaSecretEncrypted || !code) {
+      throw new AppError("MFA_REQUIRED", "Valid TOTP code is required for step-up", 400);
+    }
+    const secret = decryptSensitive(user.mfaSecretEncrypted);
+    if (!authenticator.check(code, secret)) {
+      throw new AppError("INVALID_MFA_CODE", "Invalid authenticator code", 401);
+    }
+    if (sessionId) {
+      await db.session.update({
+        where: { id: sessionId },
+        data: { mfaVerified: true, stepUpVerifiedAt: new Date() },
+      });
+    }
+    await writeAuditLog({
+      actorId: userId,
+      action: "MFA_STEP_UP_VERIFIED",
+      resourceType: "Session",
+      resourceId: sessionId ?? userId,
+    });
+    return { stepUpVerified: true };
+  }
+
   // DISABLE
   const isStaff = user.roles.some((r) => STAFF_ROLES.includes(r.role as Role));
   if (isStaff) {
@@ -450,4 +524,102 @@ export async function setupOrToggleMfa(
   }
   await db.user.update({ where: { id: userId }, data: { mfaEnabled: false, mfaSecretEncrypted: null } });
   return { mfaEnabled: false };
+}
+
+export async function setPasswordFromToken(
+  input: { token: string; newPassword: string },
+  ipAddress: string,
+) {
+  const tokenHash = sha256Hex(input.token);
+  const setupToken = await db.passwordSetupToken.findUnique({ where: { tokenHash } });
+  if (!setupToken || setupToken.consumedAt || setupToken.expiresAt <= new Date()) {
+    throw new AppError("INVALID_OR_EXPIRED_TOKEN", "Setup link is invalid or has expired", 400);
+  }
+
+  const user = await db.user.findUnique({
+    where: { id: setupToken.userId },
+    include: { roles: { where: { isActive: true } } },
+  });
+  if (!user || user.status !== "ACTIVE") {
+    throw new AppError("NOT_FOUND", "Account not found", 404);
+  }
+
+  const passwordHash = await hashPassword(input.newPassword);
+
+  await db.$transaction(async (tx) => {
+    await tx.passwordSetupToken.update({
+      where: { id: setupToken.id },
+      data: { consumedAt: new Date() },
+    });
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+        emailVerified: true,
+        verificationLevel: Math.max(user.verificationLevel, 2),
+      },
+    });
+    if (setupToken.purpose === "STAFF_INVITE") {
+      await tx.staffInvitation.updateMany({
+        where: { email: user.email, acceptedAt: null },
+        data: { acceptedAt: new Date() },
+      });
+    }
+    await tx.session.updateMany({
+      where: { userId: user.id },
+      data: { revokedAt: new Date() },
+    });
+  });
+
+  await writeAuditLog({
+    actorId: user.id,
+    action: "PASSWORD_SETUP_COMPLETED",
+    resourceType: "User",
+    resourceId: user.id,
+    payload: { purpose: setupToken.purpose },
+    ipAddress,
+  });
+
+  return {
+    email: user.email,
+    mustEnrollMfa: user.mustEnrollMfa || user.roles.some((r) => STAFF_ROLES.includes(r.role as Role)),
+    isStaff: user.roles.some((r) => STAFF_ROLES.includes(r.role as Role)),
+  };
+}
+
+export async function changePassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+  currentSessionId: string,
+  ipAddress: string,
+) {
+  const user = await db.user.findUnique({ where: { id: userId } });
+  if (!user) throw new AppError("NOT_FOUND", "User not found", 404);
+
+  const okCurrent = await verifyPassword(user.passwordHash, currentPassword);
+  if (!okCurrent) {
+    throw new AppError("INVALID_PASSWORD", "Current password is incorrect", 400);
+  }
+
+  const nextHash = await hashPassword(newPassword);
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { passwordHash: nextHash } });
+    // Revoke other sessions on password change
+    await tx.session.updateMany({
+      where: { userId, id: { not: currentSessionId } },
+      data: { revokedAt: new Date() },
+    });
+  });
+
+  await writeAuditLog({
+    actorId: userId,
+    action: "PASSWORD_CHANGED",
+    resourceType: "User",
+    resourceId: userId,
+    ipAddress,
+  });
+
+  return { changed: true };
 }

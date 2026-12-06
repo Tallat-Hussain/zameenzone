@@ -56,7 +56,7 @@ export default function TenancyPortalPage() {
       </div>
 
       {loaded && tenancies.length === 0 ? (
-        <Card><CardContent className="py-10 text-sm text-slate-500">Sign in as seller@zameenzone.pk or customer@zameenzone.pk to view active tenancies.</CardContent></Card>
+        <Card><CardContent className="py-10 text-sm text-slate-500">No tenancies found for your account yet. Sign in as a property owner, agent, or tenant to manage tenancies.</CardContent></Card>
       ) : (
         <div className="space-y-4">
           {tenancies.map((t) => (

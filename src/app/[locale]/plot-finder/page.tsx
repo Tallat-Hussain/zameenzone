@@ -145,7 +145,7 @@ export default function PlotFinderPage() {
             GIS Plot Finder &amp; Spatial Property Search
           </h1>
           <p className="text-sm text-slate-600">
-            Explore synthetic demo societies, plot polygons, radius search, GeoJSON polygon filtering, and price heatmaps.
+            Explore mapped housing societies, plot polygons, radius search, GeoJSON polygon filtering, and price heatmaps.
           </p>
         </div>
         <div className="flex gap-1.5">

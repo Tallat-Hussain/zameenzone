@@ -20,7 +20,7 @@ export default function ResetPasswordPage() {
       body: JSON.stringify({ target }),
     });
     const json = await res.json();
-    setMsg(json.data?.outboxHint || json.error?.message || "Reset requested");
+    setMsg(json.data?.message || json.error?.message || "If an account exists, a reset code was sent.");
     if (res.ok) setStep("CONFIRM");
   }
 
@@ -48,7 +48,7 @@ export default function ResetPasswordPage() {
             </form>
           ) : (
             <form onSubmit={confirmReset} className="space-y-3">
-              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="6-digit OTP from /dev/outbox" required />
+              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="6-digit OTP from email" required />
               <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New Password" required />
               <Button type="submit" className="w-full">Reset Password</Button>
             </form>
