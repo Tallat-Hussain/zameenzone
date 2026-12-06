@@ -107,13 +107,17 @@ The bootstrap command sends a single-use **set-password** link (`24h` TTL) to `B
 
 ---
 
-## 4. Vercel Build & Cron Configuration
+## 4. Vercel Build, Runtime Pinning & Cron Configuration
 
-1. In Vercel Project Settings (**both** `zameenzone-public` and `zameenzone-admin`):
+1. **Node.js Version Pinning**: Node `22.x` is pinned consistently across `.nvmrc` (`22`), `package.json` (`"engines": { "node": "22.x" }`), `.github/workflows/ci.yml` (`node-version: "22"`), and `Dockerfile` (`node:22-alpine`).
+2. **Git Tracking & Case-Sensitivity Guardrails**:
+   - `.gitignore` patterns are anchored to the repository root (`/storage/`, `/node_modules/`, `/.next/`, etc.) so source directories such as `src/adapters/storage/` are never ignored.
+   - CI runs on `ubuntu-latest` (case-sensitive filesystem, matching Vercel Linux builders), validates `npm run build` with an empty environment (`empty-env-build`), and fails if `git status` reports any untracked files after `npm ci` and `npm run build`.
+3. In Vercel Project Settings (**both** `zameenzone-public` and `zameenzone-admin`):
    - **Build Command**: `npm run build` (runs `prisma generate && next build`, backed by `postinstall: prisma generate`). If you prefer running migrations automatically on deploy from the Public project: `npx prisma migrate deploy && npm run build`.
    - **Node.js Version**: `22.x`.
-   - Connect GitHub branch `main` (or `production-ready` for staging).
-2. **`vercel.json`** schedules `GET /api/cron/tick` daily at `02:00 UTC` (Vercel Hobby plan limit). On Vercel Pro, edit `schedule` to `"*/15 * * * *"` if finer cadence is desired.
+   - Connect GitHub branch `main` (or `production-ready` for staging/PR previews).
+4. **`vercel.json`** schedules `GET /api/cron/tick` daily at `02:00 UTC` (Vercel Hobby plan limit). On Vercel Pro, edit `schedule` to `"*/15 * * * *"` if finer cadence is desired.
    - Core correctness (listing expiry, unit reservation timeout, subscription entitlement expiry) is also enforced at query time, so delayed cron ticks never expose expired listings or stale reservations.
 
 ---
