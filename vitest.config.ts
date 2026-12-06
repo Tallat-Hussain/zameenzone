@@ -9,10 +9,17 @@ export default defineConfig({
     globals: true,
     fileParallelism: false,
     testTimeout: 15_000,
+    server: {
+      deps: {
+        inline: ["next-intl"],
+      },
+    },
   },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "next/server": path.resolve(__dirname, "./node_modules/next/server.js"),
+      "next/navigation": path.resolve(__dirname, "./node_modules/next/navigation.js"),
     },
   },
 });

@@ -66,7 +66,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     { href: `${prefix}/projects`, title: "New Projects", desc: `${projectsCount} active developer projects`, icon: Building },
     { href: `${prefix}/plot-finder`, title: "GIS Plot Finder", desc: `${societiesCount} mapped housing societies`, icon: MapPinned },
     { href: `${prefix}/tools`, title: "Calculators", desc: "Marla converter, mortgage & taxes", icon: Calculator },
-    { href: `${prefix}/portal/verifier`, title: "Verification", desc: "7-level scoped trust workflow", icon: ShieldCheck },
+    { href: `${prefix}/tools/valuation`, title: "AI Valuation", desc: "Comparable-based asking estimate", icon: ShieldCheck },
     { href: `${prefix}/invest`, title: "Market Index", desc: "City price indices & AI AVM", icon: TrendingUp },
     { href: `${prefix}/listings/new`, title: "Post Listing", desc: "List property with draft & review", icon: PlusCircle },
   ];

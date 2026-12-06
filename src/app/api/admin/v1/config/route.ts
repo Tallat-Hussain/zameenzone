@@ -1,13 +1,13 @@
 import { NextRequest } from "next/server";
 import { ok, handleApiError } from "@/lib/api-response";
-import { requireCan } from "@/lib/api-auth";
+import { requireAdminCan } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { writeAuditLog } from "@/lib/audit";
 import { Money } from "@/lib/money";
 
 export async function POST(request: NextRequest) {
   try {
-    const { user } = await requireCan("admin:config_manage");
+    const { user } = await requireAdminCan("admin:config_manage", {}, { requireStepUp: true });
     const body = await request.json();
 
     if (body.kind === "FLAG") {
@@ -47,6 +47,31 @@ export async function POST(request: NextRequest) {
         resourceId: pkg.id,
       });
       return ok({ ...pkg, monthlyRupees: Money.fromPaisa(pkg.monthlyPaisa).toWholeRupees() });
+    }
+
+    if (body.kind === "COUPON") {
+      const coupon = await db.coupon.upsert({
+        where: { code: String(body.code).toUpperCase().trim() },
+        create: {
+          code: String(body.code).toUpperCase().trim(),
+          discountPct: Math.min(90, Math.max(1, Number(body.discountPct))),
+          maxUses: Math.max(1, Number(body.maxUses ?? 100)),
+          active: Boolean(body.active ?? true),
+        },
+        update: {
+          discountPct: Math.min(90, Math.max(1, Number(body.discountPct))),
+          maxUses: Math.max(1, Number(body.maxUses ?? 100)),
+          active: Boolean(body.active ?? true),
+        },
+      });
+      await writeAuditLog({
+        actorId: user.id,
+        action: "COUPON_UPSERTED",
+        resourceType: "Coupon",
+        resourceId: coupon.id,
+        payload: { code: coupon.code, discountPct: coupon.discountPct },
+      });
+      return ok(coupon);
     }
 
     const cfg = await db.systemConfig.upsert({

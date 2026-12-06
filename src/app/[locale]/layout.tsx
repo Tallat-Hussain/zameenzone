@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
+import { AdminHeader } from "@/components/layout/AdminHeader";
 import { getCurrentSessionUser } from "@/lib/api-auth";
+import { getAppSurface } from "@/lib/surface";
 import { db } from "@/lib/db";
 
 export default async function LocaleLayout({
@@ -19,6 +21,7 @@ export default async function LocaleLayout({
     notFound();
   }
 
+  const surface = getAppSurface();
   const messages = await getMessages();
   const sessionCtx = await getCurrentSessionUser().catch(() => null);
   let headerUser: { fullName: string; roles: string[] } | null = null;
@@ -39,11 +42,15 @@ export default async function LocaleLayout({
     <html lang={locale} dir={locale === "ur" ? "rtl" : "ltr"}>
       <body className="min-h-screen flex flex-col bg-[#F8FAF9] text-slate-900 antialiased">
         <NextIntlClientProvider messages={messages}>
-          <SiteHeader user={headerUser} />
+          {surface === "admin" ? (
+            <AdminHeader locale={locale} user={headerUser} />
+          ) : (
+            <SiteHeader user={headerUser} />
+          )}
           <main id="main-content" className="flex-1">
             {children}
           </main>
-          <SiteFooter />
+          {surface === "public" && <SiteFooter />}
         </NextIntlClientProvider>
       </body>
     </html>

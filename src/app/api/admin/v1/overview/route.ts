@@ -1,10 +1,10 @@
 import { ok, handleApiError } from "@/lib/api-response";
-import { requireAuth } from "@/lib/api-auth";
+import { requireAdminAuth } from "@/lib/api-auth";
 import { getAdminOverview } from "@/modules/admin/service";
 
 export async function GET() {
   try {
-    const { user } = await requireAuth();
+    const { user } = await requireAdminAuth();
     const data = await getAdminOverview(user);
     return ok(data);
   } catch (err) {
