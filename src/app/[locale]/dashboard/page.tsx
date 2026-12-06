@@ -6,11 +6,20 @@ import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/input";
+import { Input, Select, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { LogOut, Shield, Download, Trash2, Bell } from "lucide-react";
 
-type Tab = "OVERVIEW" | "MESSAGES" | "VISITS" | "OFFERS" | "PROFILE" | "SECURITY" | "PRIVACY";
+type Tab =
+  | "OVERVIEW"
+  | "MY_LISTINGS"
+  | "MESSAGES"
+  | "VISITS"
+  | "OFFERS"
+  | "VERIFICATION"
+  | "PROFILE"
+  | "SECURITY"
+  | "PRIVACY";
 
 interface ProfileData {
   id: string;
@@ -23,8 +32,30 @@ interface ProfileData {
   verificationLevel: number;
   cnicMasked: string | null;
   roles: Array<{ role: string; organizationId: string | null; organizationName: string | null }>;
-  profile: { city: string | null; bio: string | null; showPhonePublic: boolean } | null;
-  preferences: { areaUnit: string; marlaSqFt: number; locale: string } | null;
+  profile: {
+    city: string | null;
+    bio: string | null;
+    whatsappNumber: string | null;
+    showPhonePublic: boolean;
+    showEmailPublic: boolean;
+  } | null;
+  preferences: {
+    areaUnit: string;
+    marlaSqFt: number;
+    locale: string;
+    emailAlertsOptIn: boolean;
+    smsAlertsOptIn: boolean;
+    whatsappOptIn: boolean;
+  } | null;
+}
+
+interface VerCase {
+  id: string;
+  targetLevel: string;
+  status: string;
+  notes: string | null;
+  listing: { id: string; listingCode: string; title: string } | null;
+  createdAt: string;
 }
 
 export default function CustomerDashboardPage() {
@@ -36,6 +67,8 @@ export default function CustomerDashboardPage() {
   const [favorites, setFavorites] = useState<Array<{ id: string; listingId: string; title: string; priceFormatted: string }>>([]);
   const [savedSearches, setSavedSearches] = useState<Array<{ id: string; name: string; criteriaJson: string }>>([]);
   const [notifications, setNotifications] = useState<Array<{ id: string; title: string; body: string; readAt: string | null }>>([]);
+  const [myListings, setMyListings] = useState<Array<{ id: string; listingId: string; title: string; status: string; priceFormatted: string }>>([]);
+  const [verCases, setVerCases] = useState<VerCase[]>([]);
   const [conversations, setConversations] = useState<
     Array<{
       id: string;
@@ -60,25 +93,68 @@ export default function CustomerDashboardPage() {
   const [replyText, setReplyText] = useState("");
   const [activeConvId, setActiveConvId] = useState("");
   const [mfaSecret, setMfaSecret] = useState<string | null>(null);
+  const [mfaQr, setMfaQr] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState("");
+
+  // Password change state
+  const [curPassword, setCurPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+
+  // Profile & preferences state
   const [fullNameInput, setFullNameInput] = useState("");
+  const [phoneInput, setPhoneInput] = useState("");
+  const [whatsappInput, setWhatsappInput] = useState("");
+  const [cityInput, setCityInput] = useState("");
+  const [bioInput, setBioInput] = useState("");
+  const [showPhonePublic, setShowPhonePublic] = useState(false);
+  const [showEmailPublic, setShowEmailPublic] = useState(false);
+  const [areaUnitPref, setAreaUnitPref] = useState("MARLA");
   const [marlaPref, setMarlaPref] = useState(225);
+  const [emailAlertsOptIn, setEmailAlertsOptIn] = useState(true);
+  const [smsAlertsOptIn, setSmsAlertsOptIn] = useState(true);
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+
+  // Verification submission state
+  const [verListingId, setVerListingId] = useState("");
+  const [verLevel, setVerLevel] = useState("IDENTITY_VERIFIED");
+  const [verDocType, setVerDocType] = useState("CNIC");
+  const [verSummary, setVerSummary] = useState("");
+
   const [exportJson, setExportJson] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
+    const sessRes = await fetch("/api/v1/auth/session");
+    const sess = sessRes.ok ? await sessRes.json() : null;
+    if (!sess?.data?.authenticated) {
+      setProfile(null);
+      setLoading(false);
+      return;
+    }
+
     const meRes = await fetch("/api/v1/users/me");
     if (!meRes.ok) {
       setLoading(false);
       return;
     }
     const meJson = await meRes.json();
-    setProfile(meJson.data);
-    setFullNameInput(meJson.data.fullName);
-    setMarlaPref(meJson.data.preferences?.marlaSqFt ?? 225);
+    const p: ProfileData = meJson.data;
+    setProfile(p);
+    setFullNameInput(p.fullName);
+    setPhoneInput(p.phone ?? "");
+    setWhatsappInput(p.profile?.whatsappNumber ?? "");
+    setCityInput(p.profile?.city ?? "");
+    setBioInput(p.profile?.bio ?? "");
+    setShowPhonePublic(Boolean(p.profile?.showPhonePublic));
+    setShowEmailPublic(Boolean(p.profile?.showEmailPublic));
+    setAreaUnitPref(p.preferences?.areaUnit ?? "MARLA");
+    setMarlaPref(p.preferences?.marlaSqFt ?? 225);
+    setEmailAlertsOptIn(p.preferences?.emailAlertsOptIn ?? true);
+    setSmsAlertsOptIn(p.preferences?.smsAlertsOptIn ?? true);
+    setWhatsappOptIn(p.preferences?.whatsappOptIn ?? false);
 
-    const [favRes, ssRes, notifRes, msgRes, apptRes, offRes, sessRes] = await Promise.all([
+    const [favRes, ssRes, notifRes, msgRes, apptRes, offRes, sessListRes, lstRes, verRes] = await Promise.all([
       fetch("/api/v1/favorites"),
       fetch("/api/v1/saved-searches"),
       fetch("/api/v1/notifications"),
@@ -86,6 +162,8 @@ export default function CustomerDashboardPage() {
       fetch("/api/v1/appointments"),
       fetch("/api/v1/offers"),
       fetch("/api/v1/auth/sessions"),
+      fetch("/api/v1/listings?scope=mine"),
+      fetch("/api/v1/verification"),
     ]);
 
     if (favRes.ok) setFavorites((await favRes.json()).data.favorites ?? []);
@@ -98,7 +176,9 @@ export default function CustomerDashboardPage() {
     }
     if (apptRes.ok) setAppointments((await apptRes.json()).data ?? []);
     if (offRes.ok) setOffers((await offRes.json()).data ?? []);
-    if (sessRes.ok) setSessionsData((await sessRes.json()).data ?? null);
+    if (sessListRes.ok) setSessionsData((await sessListRes.json()).data ?? null);
+    if (lstRes.ok) setMyListings((await lstRes.json()).data.items ?? []);
+    if (verRes.ok) setVerCases((await verRes.json()).data ?? []);
     setLoading(false);
   }, []);
 
@@ -110,6 +190,20 @@ export default function CustomerDashboardPage() {
     await fetch("/api/v1/auth/logout", { method: "POST" });
     router.push(`/${locale}/login`);
     router.refresh();
+  }
+
+  async function listingAction(id: string, kind: "SUBMIT" | "SOLD_RENTED" | "WITHDRAWN") {
+    const res =
+      kind === "SUBMIT"
+        ? await fetch(`/api/v1/listings/${id}/submit`, { method: "POST" })
+        : await fetch(`/api/v1/listings/${id}/archive`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: kind }),
+          });
+    const json = await res.json();
+    setMsg(res.ok ? "Listing status updated." : json.error?.message || "Failed");
+    loadAll();
   }
 
   async function sendReply(e: React.FormEvent) {
@@ -144,16 +238,86 @@ export default function CustomerDashboardPage() {
     loadAll();
   }
 
+  async function submitVerification(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    const res = await fetch("/api/v1/verification", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetLevel: verLevel,
+        listingId: verListingId || undefined,
+        docType: verDocType,
+        storageKey: `pending-review/${Date.now()}-${verDocType.toLowerCase()}.pdf`,
+        mimeType: "application/pdf",
+        notes: verSummary || `${verDocType} submitted from user dashboard`,
+      }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setVerSummary("");
+      setMsg("Verification request queued for independent Verifier officer review.");
+      loadAll();
+    } else {
+      setMsg(json.error?.message || "Verification submission failed.");
+    }
+  }
+
+  async function appealVerification(requestId: string) {
+    const res = await fetch("/api/v1/verification", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "APPEAL",
+        requestId,
+        appealReason: "Updated supporting ownership documentation provided for re-review.",
+      }),
+    });
+    const json = await res.json();
+    setMsg(res.ok ? "Appeal submitted for second-level review." : json.error?.message || "Appeal failed.");
+    loadAll();
+  }
+
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch("/api/v1/users/me", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName: fullNameInput, marlaSqFt: marlaPref }),
+      body: JSON.stringify({
+        fullName: fullNameInput,
+        phone: phoneInput,
+        whatsappNumber: whatsappInput,
+        city: cityInput,
+        bio: bioInput,
+        showPhonePublic,
+        showEmailPublic,
+        areaUnit: areaUnitPref,
+        marlaSqFt: marlaPref,
+        emailAlertsOptIn,
+        smsAlertsOptIn,
+        whatsappOptIn,
+      }),
     });
+    const json = await res.json();
+    setMsg(res.ok ? "Profile, privacy & regional preferences saved." : json.error?.message || "Update failed.");
+    if (res.ok) loadAll();
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    const res = await fetch("/api/v1/auth/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currentPassword: curPassword, newPassword }),
+    });
+    const json = await res.json();
     if (res.ok) {
-      setMsg("Profile & marla convention updated.");
-      loadAll();
+      setCurPassword("");
+      setNewPassword("");
+      setMsg("Password changed successfully. Other sessions revoked.");
+    } else {
+      setMsg(json.error?.message || "Failed to update password.");
     }
   }
 
@@ -164,7 +328,10 @@ export default function CustomerDashboardPage() {
       body: JSON.stringify({ action: "INIT_SETUP" }),
     });
     const json = await res.json();
-    if (json.success) setMfaSecret(json.data.secret);
+    if (json.success) {
+      setMfaSecret(json.data.secret);
+      setMfaQr(json.data.qrDataUrl ?? null);
+    }
   }
 
   async function confirmMfa() {
@@ -176,6 +343,8 @@ export default function CustomerDashboardPage() {
     if (res.ok) {
       setMsg("MFA enabled!");
       setMfaSecret(null);
+      setMfaQr(null);
+      setMfaCode("");
       loadAll();
     } else {
       setMsg("Invalid TOTP code.");
@@ -244,6 +413,12 @@ export default function CustomerDashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <Link
+            href={`/${locale}/listings/new`}
+            className="rounded-lg bg-[#0B4F3E] px-3 py-1.5 text-xs font-semibold text-white"
+          >
+            + Post Property
+          </Link>
+          <Link
             href={`/${locale}/portal`}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
@@ -259,9 +434,21 @@ export default function CustomerDashboardPage() {
       {msg && <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">{msg}</div>}
 
       <div className="mb-6 flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-        {(["OVERVIEW", "MESSAGES", "VISITS", "OFFERS", "PROFILE", "SECURITY", "PRIVACY"] as Tab[]).map((t) => (
+        {(
+          [
+            "OVERVIEW",
+            "MY_LISTINGS",
+            "MESSAGES",
+            "VISITS",
+            "OFFERS",
+            "VERIFICATION",
+            "PROFILE",
+            "SECURITY",
+            "PRIVACY",
+          ] as Tab[]
+        ).map((t) => (
           <Button key={t} size="sm" variant={tab === t ? "primary" : "ghost"} onClick={() => setTab(t)}>
-            {t}
+            {t.replace("_", " ")}
           </Button>
         ))}
       </div>
@@ -330,6 +517,46 @@ export default function CustomerDashboardPage() {
         </div>
       )}
 
+      {tab === "MY_LISTINGS" && (
+        <Card>
+          <CardHeader><CardTitle>My Listings ({myListings.length})</CardTitle></CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {myListings.length === 0 ? (
+              <p className="text-slate-500">No listings created yet. Click + Post Property to get started.</p>
+            ) : (
+              myListings.map((l) => (
+                <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3">
+                  <div>
+                    <Link href={`/${locale}/listings/${l.id}`} className="font-semibold text-slate-900 hover:text-[#0B4F3E]">
+                      {l.listingId} — {l.title}
+                    </Link>
+                    <p className="text-slate-600">{l.priceFormatted}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="emerald">{l.status}</Badge>
+                    <Link
+                      href={`/${locale}/listings/new?editId=${l.id}`}
+                      className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-2.5 font-medium text-slate-800 hover:bg-slate-50"
+                    >
+                      Edit
+                    </Link>
+                    {l.status === "DRAFT" && (
+                      <Button size="sm" onClick={() => listingAction(l.id, "SUBMIT")}>Submit</Button>
+                    )}
+                    {l.status === "PUBLISHED" && (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => listingAction(l.id, "SOLD_RENTED")}>Mark Sold</Button>
+                        <Button size="sm" variant="ghost" onClick={() => listingAction(l.id, "WITHDRAWN")}>Withdraw</Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {tab === "MESSAGES" && (
         <div className="grid gap-6 md:grid-cols-3">
           <Card>
@@ -343,7 +570,7 @@ export default function CustomerDashboardPage() {
                     key={c.id}
                     type="button"
                     onClick={() => setActiveConvId(c.id)}
-                    className={`w-full rounded-lg border p-2.5 text-start text-xs cursor-pointer ${
+                    className={`w-full rounded-lg border p-2.5 text-left text-xs cursor-pointer ${
                       activeConvId === c.id ? "border-[#0B4F3E] bg-emerald-50" : "border-slate-200"
                     }`}
                   >
@@ -356,7 +583,7 @@ export default function CustomerDashboardPage() {
           </Card>
 
           <Card className="md:col-span-2">
-            <CardHeader><CardTitle>Messages</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Thread</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <div className="max-h-72 space-y-2 overflow-y-auto">
                 {conversations
@@ -364,8 +591,8 @@ export default function CustomerDashboardPage() {
                   ?.messages.map((m) => (
                     <div
                       key={m.id}
-                      className={`rounded-lg p-2.5 text-xs ${
-                        m.senderId === profile.id ? "bg-[#0B4F3E] text-white ms-8" : "bg-slate-100 text-slate-800 me-8"
+                      className={`rounded-lg px-3 py-2 text-xs ${
+                        m.senderId === profile.id ? "ml-10 bg-[#0B4F3E] text-white" : "mr-10 bg-slate-100 text-slate-800"
                       }`}
                     >
                       <p>{m.body}</p>
@@ -447,24 +674,148 @@ export default function CustomerDashboardPage() {
         </Card>
       )}
 
+      {tab === "VERIFICATION" && (
+        <div className="grid gap-6 md:grid-cols-2">
+          <Card>
+            <CardHeader><CardTitle>Request KYC / Property Verification</CardTitle></CardHeader>
+            <CardContent>
+              <form onSubmit={submitVerification} className="space-y-3 text-xs">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Target Verification Badge</label>
+                  <Select value={verLevel} onChange={(e) => setVerLevel(e.target.value)}>
+                    <option value="IDENTITY_VERIFIED">CNIC / Identity Verified</option>
+                    <option value="DOCUMENT_REVIEWED">Ownership Document Reviewed</option>
+                    <option value="PHYSICALLY_INSPECTED">On-Site Physical Inspection</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Listing (Optional)</label>
+                  <Select value={verListingId} onChange={(e) => setVerListingId(e.target.value)}>
+                    <option value="">Account Identity Verification Only</option>
+                    {myListings.map((l) => (
+                      <option key={l.id} value={l.id}>{l.listingId} — {l.title}</option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Document Type</label>
+                  <Select value={verDocType} onChange={(e) => setVerDocType(e.target.value)}>
+                    <option value="CNIC">CNIC Front/Back</option>
+                    <option value="FARD">Fard</option>
+                    <option value="REGISTRY">Registry</option>
+                    <option value="ALLOTMENT">Allotment Letter</option>
+                    <option value="NOC">Society / Authority NOC</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Document Reference / Notes</label>
+                  <Textarea value={verSummary} onChange={(e) => setVerSummary(e.target.value)} placeholder="Registry reference number or supporting notes..." />
+                </div>
+                <Button type="submit" className="w-full">Submit Verification Request</Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>My Verification Requests ({verCases.length})</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-xs">
+              {verCases.length === 0 ? (
+                <p className="text-slate-500">No verification requests submitted yet.</p>
+              ) : (
+                verCases.map((vc) => (
+                  <div key={vc.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-2.5">
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        {vc.targetLevel} {vc.listing ? `• ${vc.listing.listingCode}` : ""}
+                      </p>
+                      {vc.notes && <p className="text-slate-600">Note: {vc.notes}</p>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={vc.status === "APPROVED_BADGE" ? "emerald" : "gold"}>{vc.status}</Badge>
+                      {vc.status === "REJECTED" && (
+                        <Button size="sm" variant="outline" onClick={() => appealVerification(vc.id)}>
+                          Appeal
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {tab === "PROFILE" && (
-        <Card className="max-w-xl">
-          <CardHeader><CardTitle>Profile &amp; Regional Preferences</CardTitle></CardHeader>
+        <Card className="max-w-2xl">
+          <CardHeader><CardTitle>Profile, Privacy &amp; Regional Preferences</CardTitle></CardHeader>
           <CardContent>
-            <form onSubmit={saveProfile} className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">Full Name</label>
-                <Input value={fullNameInput} onChange={(e) => setFullNameInput(e.target.value)} />
+            <form onSubmit={saveProfile} className="space-y-4 text-xs">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Full Name</label>
+                  <Input value={fullNameInput} onChange={(e) => setFullNameInput(e.target.value)} required />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Phone Number</label>
+                  <Input value={phoneInput} onChange={(e) => setPhoneInput(e.target.value)} placeholder="+92 300 0000000" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">WhatsApp Number</label>
+                  <Input value={whatsappInput} onChange={(e) => setWhatsappInput(e.target.value)} placeholder="+92 300 0000000" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">City</label>
+                  <Input value={cityInput} onChange={(e) => setCityInput(e.target.value)} placeholder="e.g. Sahiwal" />
+                </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">Marla Standard</label>
-                <Select value={marlaPref} onChange={(e) => setMarlaPref(Number(e.target.value))}>
-                  <option value={225}>225 sq ft / Marla (Standard)</option>
-                  <option value={250}>250 sq ft / Marla</option>
-                  <option value={272.25}>272.25 sq ft / Marla</option>
-                </Select>
+                <label className="mb-1 block font-medium text-slate-600">Bio / Agency Overview</label>
+                <Textarea value={bioInput} onChange={(e) => setBioInput(e.target.value)} placeholder="Brief introduction..." />
               </div>
-              <Button type="submit">Save Preferences</Button>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Preferred Area Unit</label>
+                  <Select value={areaUnitPref} onChange={(e) => setAreaUnitPref(e.target.value)}>
+                    <option value="MARLA">Marla</option>
+                    <option value="KANAL">Kanal</option>
+                    <option value="SQFT">Sq Ft</option>
+                    <option value="SQYD">Sq Yd</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Marla Standard</label>
+                  <Select value={marlaPref} onChange={(e) => setMarlaPref(Number(e.target.value))}>
+                    <option value={225}>225 sq ft / Marla (Standard)</option>
+                    <option value={250}>250 sq ft / Marla</option>
+                    <option value={272.25}>272.25 sq ft / Marla</option>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                <p className="font-semibold text-slate-700">Privacy &amp; Notification Alerts</p>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={showPhonePublic} onChange={(e) => setShowPhonePublic(e.target.checked)} />
+                  Display my phone number publicly on listings
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={showEmailPublic} onChange={(e) => setShowEmailPublic(e.target.checked)} />
+                  Display my email address publicly on profile
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={emailAlertsOptIn} onChange={(e) => setEmailAlertsOptIn(e.target.checked)} />
+                  Email alerts for saved searches &amp; enquiries
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={smsAlertsOptIn} onChange={(e) => setSmsAlertsOptIn(e.target.checked)} />
+                  SMS alerts for urgent updates
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={whatsappOptIn} onChange={(e) => setWhatsappOptIn(e.target.checked)} />
+                  WhatsApp notifications opt-in
+                </label>
+              </div>
+              <Button type="submit">Save Profile &amp; Preferences</Button>
             </form>
           </CardContent>
         </Card>
@@ -472,6 +823,23 @@ export default function CustomerDashboardPage() {
 
       {tab === "SECURITY" && (
         <div className="grid gap-6 md:grid-cols-2">
+          <Card>
+            <CardHeader><CardTitle>Change Password</CardTitle></CardHeader>
+            <CardContent>
+              <form onSubmit={handleChangePassword} className="space-y-3 text-xs">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Current Password</label>
+                  <Input type="password" value={curPassword} onChange={(e) => setCurPassword(e.target.value)} required />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">New Password (min 8 chars)</label>
+                  <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} />
+                </div>
+                <Button type="submit" size="sm">Update Password</Button>
+              </form>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader><CardTitle>TOTP Multi-Factor Authentication</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-xs">
@@ -483,7 +851,11 @@ export default function CustomerDashboardPage() {
               )}
               {mfaSecret && (
                 <div className="space-y-2 rounded bg-slate-50 p-3">
-                  <p>Add Secret to Authenticator App: <code className="font-bold">{mfaSecret}</code></p>
+                  {mfaQr && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={mfaQr} alt="Scan TOTP QR Code" className="h-36 w-36 rounded border border-slate-200 bg-white p-1" />
+                  )}
+                  <p>Manual Secret: <code className="font-bold">{mfaSecret}</code></p>
                   <div className="flex gap-2">
                     <Input value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="6-digit code" />
                     <Button size="sm" onClick={confirmMfa}>Verify</Button>
@@ -493,14 +865,14 @@ export default function CustomerDashboardPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="md:col-span-2">
             <CardHeader><CardTitle>Active Sessions &amp; Login History</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-xs">
               {sessionsData?.sessions.map((s) => (
                 <div key={s.id} className="flex items-center justify-between rounded border border-slate-200 p-2">
                   <div>
                     <p className="font-medium">{s.ipAddress} {s.id === sessionsData.currentSessionId ? "(Current)" : ""}</p>
-                    <p className="text-slate-500 truncate max-w-xs">{s.deviceLabel}</p>
+                    <p className="text-slate-500 truncate max-w-md">{s.deviceLabel}</p>
                   </div>
                   {s.id !== sessionsData.currentSessionId && (
                     <Button size="sm" variant="danger" onClick={() => terminateSession(s.id)}>Terminate</Button>

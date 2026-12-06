@@ -29,13 +29,36 @@ export async function listPublicAgencies(city?: string) {
   return db.organization.findMany({
     where: {
       type: "AGENCY",
-      ...(city ? { city: { contains: city } } : {}),
+      ...(city ? { city: { contains: city, mode: "insensitive" } } : {}),
     },
     include: {
       branches: true,
       _count: { select: { listings: { where: { status: "PUBLISHED" } }, members: true } },
     },
     orderBy: [{ verificationStatus: "desc" }, { ratingAvg: "desc" }],
+  });
+}
+
+export async function getUserOrganizations(userId: string) {
+  return db.organization.findMany({
+    where: {
+      OR: [
+        { members: { some: { userId, active: true } } },
+        { roles: { some: { userId, isActive: true } } },
+      ],
+    },
+    include: {
+      branches: { orderBy: { createdAt: "asc" } },
+      members: {
+        where: { active: true },
+        include: {
+          user: { select: { id: true, fullName: true, email: true, phone: true } },
+          branch: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+    orderBy: { createdAt: "desc" },
   });
 }
 

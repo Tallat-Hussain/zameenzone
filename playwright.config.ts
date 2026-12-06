@@ -17,9 +17,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --port 3000 --hostname 127.0.0.1",
+    command: "npx next start --port 3000 --hostname 127.0.0.1",
     url: "http://127.0.0.1:3000/en",
     reuseExistingServer: true,
-    timeout: 120_000,
+    timeout: 60_000,
   },
 });

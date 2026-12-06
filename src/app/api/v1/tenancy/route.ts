@@ -1,8 +1,14 @@
 import { NextRequest } from "next/server";
 import { ok, handleApiError } from "@/lib/api-response";
 import { requireCan } from "@/lib/api-auth";
-import { db } from "@/lib/db";
-import { createTenancy, CreateTenancySchema, getLandlordPortfolio } from "@/modules/tenancy/service";
+import {
+  createMaintenanceRequest,
+  createTenancy,
+  CreateTenancySchema,
+  getLandlordPortfolio,
+  markRentSchedulePaid,
+  settleSecurityDeposit,
+} from "@/modules/tenancy/service";
 
 export async function GET() {
   try {
@@ -19,23 +25,26 @@ export async function POST(request: NextRequest) {
     const { user } = await requireCan("tenancy:manage");
     const body = await request.json();
     if (body?.kind === "MAINTENANCE") {
-      const m = await db.maintenanceRequest.create({
-        data: {
-          tenancyId: String(body.tenancyId),
-          title: String(body.title),
-          description: String(body.description || "Maintenance request"),
-          provider: body.provider ? String(body.provider) : null,
-          costPaisa: BigInt(Math.round(Number(body.costRupees || 0) * 100)),
-        },
+      const m = await createMaintenanceRequest(user.id, {
+        tenancyId: String(body.tenancyId ?? ""),
+        title: String(body.title ?? ""),
+        description: body.description ? String(body.description) : undefined,
+        provider: body.provider ? String(body.provider) : undefined,
+        costRupees: Number(body.costRupees || 0),
       });
       return ok(m, 201);
     }
     if (body?.kind === "PAY_RENT") {
-      const updated = await db.rentSchedule.update({
-        where: { id: String(body.scheduleId) },
-        data: { status: "PAID", paidAt: new Date() },
-      });
+      const updated = await markRentSchedulePaid(user.id, String(body.scheduleId ?? ""));
       return ok(updated);
+    }
+    if (body?.kind === "RELEASE_DEPOSIT") {
+      const settled = await settleSecurityDeposit(
+        user.id,
+        String(body.depositId ?? ""),
+        Number(body.deductionRupees || 0),
+      );
+      return ok(settled);
     }
     const input = CreateTenancySchema.parse(body);
     const created = await createTenancy(user.id, input);

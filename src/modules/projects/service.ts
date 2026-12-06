@@ -229,3 +229,99 @@ export async function createDeveloperProject(
     },
   });
 }
+
+export const AddProjectUnitSchema = z.object({
+  projectId: z.string().min(1),
+  unitCode: z.string().trim().min(1).max(40),
+  unitType: z.enum(["APARTMENT", "SHOP", "OFFICE", "PENTHOUSE", "PLOT"]).default("APARTMENT"),
+  areaSqFt: z.number().positive(),
+  priceRupees: z.number().positive(),
+  floorId: z.string().optional(),
+});
+
+export async function addProjectUnit(
+  user: AuthContextUser,
+  input: z.infer<typeof AddProjectUnitSchema>,
+) {
+  const project = await db.developerProject.findUnique({
+    where: { id: input.projectId },
+    include: { phases: { include: { buildings: { include: { floors: true } } } } },
+  });
+  if (!project) throw new AppError("NOT_FOUND", "Developer project not found", 404);
+  if (!can(user, "project:manage", { organizationId: project.organizationId })) {
+    throw new AppError("FORBIDDEN", "Not authorized to manage units in this project", 403);
+  }
+
+  let floorId = input.floorId ?? project.phases[0]?.buildings[0]?.floors[0]?.id;
+  if (!floorId) {
+    const phase = await db.projectPhase.create({
+      data: {
+        projectId: project.id,
+        name: "Phase 1",
+        buildings: {
+          create: {
+            name: "Tower A",
+            floors: { create: { floorNumber: 1, label: "1st Floor" } },
+          },
+        },
+      },
+      include: { buildings: { include: { floors: true } } },
+    });
+    floorId = phase.buildings[0]!.floors[0]!.id;
+  }
+
+  return db.projectUnit.create({
+    data: {
+      floorId,
+      unitCode: input.unitCode,
+      unitType: input.unitType,
+      areaSqFt: input.areaSqFt,
+      pricePaisa: Money.fromRupees(input.priceRupees).paisa,
+      status: "AVAILABLE",
+    },
+  });
+}
+
+export async function releaseUnitReservation(user: AuthContextUser, unitId: string) {
+  return db.$transaction(async (tx) => {
+    const lockedUnits = await tx.$queryRaw<Array<{ id: string; status: string; reservedById: string | null; floorId: string }>>`
+      SELECT "id", "status", "reservedById", "floorId"
+      FROM "ProjectUnit"
+      WHERE "id" = ${unitId}
+      FOR UPDATE
+    `;
+    const unit = lockedUnits[0];
+    if (!unit) throw new AppError("NOT_FOUND", "Project unit not found", 404);
+
+    const floor = await tx.projectFloor.findUnique({
+      where: { id: unit.floorId },
+      include: { building: { include: { phase: { include: { project: true } } } } },
+    });
+    const orgId = floor?.building.phase.project.organizationId;
+    const isReserver = unit.reservedById === user.id;
+    const isDevManager = orgId ? can(user, "project:manage", { organizationId: orgId }) : false;
+
+    if (!isReserver && !isDevManager) {
+      throw new AppError("FORBIDDEN", "Not authorized to release this unit reservation", 403);
+    }
+
+    await tx.unitReservation.updateMany({
+      where: { unitId: unit.id, status: "ACTIVE" },
+      data: { status: "RELEASED" },
+    });
+
+    const updated = await tx.projectUnit.update({
+      where: { id: unit.id },
+      data: { status: "AVAILABLE", reservedById: null, reservedUntil: null },
+    });
+
+    await writeAuditLog({
+      actorId: user.id,
+      action: "PROJECT_UNIT_RELEASED",
+      resourceType: "ProjectUnit",
+      resourceId: unit.id,
+    });
+
+    return updated;
+  });
+}

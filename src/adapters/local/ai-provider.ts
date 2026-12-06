@@ -169,8 +169,20 @@ export class HybridAiProvider implements AiProvider {
 
 export function ruleParseSearchQuery(query: string) {
   const lower = query.toLowerCase();
-  const cities = ["sahiwal", "lahore", "islamabad", "rawalpindi", "multan", "faisalabad", "karachi"];
-  const city = cities.find((c) => lower.includes(c));
+  const cityAliases: Array<[RegExp, string]> = [
+    [/\b(sahiwal|swl)\b|ساہیوال/, "Sahiwal"],
+    [/\b(lahore|lahor|lhr)\b|لاہور/, "Lahore"],
+    [/\b(islamabad|isb)\b|اسلام\s*آباد/, "Islamabad"],
+    [/\b(rawalpindi|pindi|rwp)\b|راولپنڈی/, "Rawalpindi"],
+    [/\b(multan|mlt)\b|ملتان/, "Multan"],
+    [/\b(faisalabad|fsd)\b|فیصل\s*آباد/, "Faisalabad"],
+    [/\b(karachi|khi)\b|کراچی/, "Karachi"],
+    [/\b(peshawar)\b|پشاور/, "Peshawar"],
+    [/\b(quetta)\b|کوئٹہ/, "Quetta"],
+    [/\b(gujranwala)\b|گوجرانوالہ/, "Gujranwala"],
+    [/\b(sialkot)\b|سیالکوٹ/, "Sialkot"],
+  ];
+  const matchedCity = cityAliases.find(([re]) => re.test(lower))?.[1];
 
   let purpose: string | undefined;
   if (/\b(rent|kiraya|kiraye|lease)\b|کرایہ/.test(lower)) purpose = "RENT";
@@ -199,7 +211,7 @@ export function ruleParseSearchQuery(query: string) {
     .filter((w) => w.length > 2);
 
   return {
-    city: city ? city.charAt(0).toUpperCase() + city.slice(1) : undefined,
+    city: matchedCity,
     purpose,
     subType,
     maxPriceRupees,

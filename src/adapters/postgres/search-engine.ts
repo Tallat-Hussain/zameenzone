@@ -18,17 +18,30 @@ const SYNONYM_MAP: Record<string, string[]> = {
   kiraya: ["rent"],
   kiraye: ["rent"],
   "کرایہ": ["rent"],
+  lh: ["lahore"],
   lahor: ["lahore"],
   lhr: ["lahore"],
+  "لاہور": ["lahore"],
   isb: ["islamabad"],
+  "اسلام آباد": ["islamabad"],
   rwp: ["rawalpindi"],
+  pindi: ["rawalpindi"],
+  "راولپنڈی": ["rawalpindi"],
   khi: ["karachi"],
+  "کراچی": ["karachi"],
   swl: ["sahiwal"],
+  "ساہیوال": ["sahiwal"],
   mlt: ["multan"],
+  "ملتان": ["multan"],
   fsd: ["faisalabad"],
+  "فیصل آباد": ["faisalabad"],
   daftar: ["office"],
   "دفتر": ["office"],
 };
+
+function escapeLikePattern(value: string): string {
+  return value.trim().replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
 
 const STOP_WORDS = new Set([
   "in",
@@ -204,22 +217,22 @@ export class PostgresSearchEngine implements SearchEngine {
       }
     }
 
-    if (input.locality) {
-      const locPattern = `%${input.locality.trim()}%`;
+    if (input.locality?.trim()) {
+      const locPattern = `%${escapeLikePattern(input.locality)}%`;
       conditions.push(
         Prisma.sql`(p."locality" ILIKE ${locPattern} OR COALESCE(p."phaseName", '') ILIKE ${locPattern} OR COALESCE(p."blockName", '') ILIKE ${locPattern} OR COALESCE(s."name", '') ILIKE ${locPattern})`,
       );
     }
 
-    if (input.phase) {
-      const phasePattern = `%${input.phase.trim()}%`;
+    if (input.phase?.trim()) {
+      const phasePattern = `%${escapeLikePattern(input.phase)}%`;
       conditions.push(
         Prisma.sql`(COALESCE(p."phaseName", '') ILIKE ${phasePattern} OR COALESCE(sp."name", '') ILIKE ${phasePattern})`,
       );
     }
 
-    if (input.block) {
-      const blockPattern = `%${input.block.trim()}%`;
+    if (input.block?.trim()) {
+      const blockPattern = `%${escapeLikePattern(input.block)}%`;
       conditions.push(
         Prisma.sql`(COALESCE(p."blockName", '') ILIKE ${blockPattern} OR COALESCE(sb."name", '') ILIKE ${blockPattern})`,
       );
@@ -234,28 +247,28 @@ export class PostgresSearchEngine implements SearchEngine {
     }
 
     const bedrooms = input.bedrooms ?? nlParsed?.bedrooms;
-    if (bedrooms !== undefined) {
+    if (bedrooms !== undefined && Number.isFinite(bedrooms) && bedrooms >= 0) {
       conditions.push(Prisma.sql`p."bedrooms" >= ${bedrooms}`);
     }
 
-    if (input.bathrooms !== undefined) {
+    if (input.bathrooms !== undefined && Number.isFinite(input.bathrooms) && input.bathrooms >= 0) {
       conditions.push(Prisma.sql`p."bathrooms" >= ${input.bathrooms}`);
     }
 
-    if (input.minAreaSqFt !== undefined) {
+    if (input.minAreaSqFt !== undefined && Number.isFinite(input.minAreaSqFt) && input.minAreaSqFt >= 0) {
       conditions.push(Prisma.sql`p."normalizedAreaSqFt" >= ${input.minAreaSqFt}`);
     }
-    if (input.maxAreaSqFt !== undefined) {
+    if (input.maxAreaSqFt !== undefined && Number.isFinite(input.maxAreaSqFt) && input.maxAreaSqFt >= 0) {
       conditions.push(Prisma.sql`p."normalizedAreaSqFt" <= ${input.maxAreaSqFt}`);
     }
 
-    if (input.minPriceRupees !== undefined) {
+    if (input.minPriceRupees !== undefined && Number.isFinite(input.minPriceRupees) && input.minPriceRupees >= 0) {
       const minPaisa = BigInt(Math.round(input.minPriceRupees * 100));
       conditions.push(Prisma.sql`l."pricePaisa" >= ${minPaisa}`);
     }
 
     const maxPrice = input.maxPriceRupees ?? nlParsed?.maxPriceRupees;
-    if (maxPrice !== undefined) {
+    if (maxPrice !== undefined && Number.isFinite(maxPrice) && maxPrice >= 0) {
       const maxPaisa = BigInt(Math.round(maxPrice * 100));
       conditions.push(Prisma.sql`l."pricePaisa" <= ${maxPaisa}`);
     }
@@ -272,28 +285,43 @@ export class PostgresSearchEngine implements SearchEngine {
       );
     }
 
-    if (input.postedWithinDays !== undefined && input.postedWithinDays > 0) {
+    if (input.postedWithinDays !== undefined && Number.isFinite(input.postedWithinDays) && input.postedWithinDays > 0) {
       const cutoff = new Date(Date.now() - input.postedWithinDays * 24 * 60 * 60 * 1000);
       conditions.push(Prisma.sql`COALESCE(l."publishedAt", l."createdAt") >= ${cutoff}`);
     }
 
-    if (input.amenities && input.amenities.length > 0) {
-      const amenityClauses = input.amenities.map((am) => {
-        const pattern = `%${am.trim()}%`;
+    const cleanedAmenities = (input.amenities ?? []).map((am) => am.trim()).filter(Boolean);
+    if (cleanedAmenities.length > 0) {
+      const amenityClauses = cleanedAmenities.map((am) => {
+        const pattern = `%${escapeLikePattern(am)}%`;
         return Prisma.sql`p."amenitiesJson" ILIKE ${pattern}`;
       });
       const joinOp = input.amenitiesMode === "OR" ? " OR " : " AND ";
       conditions.push(Prisma.sql`(${Prisma.join(amenityClauses, joinOp)})`);
     }
 
-    if (input.bounds) {
+    if (
+      input.bounds &&
+      Number.isFinite(input.bounds.minLat) &&
+      Number.isFinite(input.bounds.maxLat) &&
+      Number.isFinite(input.bounds.minLng) &&
+      Number.isFinite(input.bounds.maxLng)
+    ) {
       const { minLat, maxLat, minLng, maxLng } = input.bounds;
       conditions.push(
         Prisma.sql`p."latitude" IS NOT NULL AND p."longitude" IS NOT NULL AND p."latitude" BETWEEN ${minLat} AND ${maxLat} AND p."longitude" BETWEEN ${minLng} AND ${maxLng}`,
       );
     }
 
-    if (input.lat !== undefined && input.lng !== undefined && input.radiusKm !== undefined) {
+    if (
+      input.lat !== undefined &&
+      input.lng !== undefined &&
+      input.radiusKm !== undefined &&
+      Number.isFinite(input.lat) &&
+      Number.isFinite(input.lng) &&
+      Number.isFinite(input.radiusKm) &&
+      input.radiusKm > 0
+    ) {
       const latDelta = input.radiusKm / 110.574;
       const lngDelta = input.radiusKm / (111.32 * Math.max(0.1, Math.cos((input.lat * Math.PI) / 180)));
       conditions.push(
@@ -319,7 +347,7 @@ export class PostgresSearchEngine implements SearchEngine {
         const tsOrQuery = syns.map((s) => `${s}:*`).join(" | ");
         allTsTerms.push(...syns.map((s) => `${s}:*`));
 
-        const likePattern = `%${tok}%`;
+        const likePattern = `%${escapeLikePattern(tok)}%`;
         perTokenClauses.push(
           Prisma.sql`(
             l."searchVector" @@ to_tsquery('simple', ${tsOrQuery})
@@ -342,6 +370,18 @@ export class PostgresSearchEngine implements SearchEngine {
         const rankQuery = allTsTerms.join(" | ");
         rankExpr = Prisma.sql`ts_rank(l."searchVector", to_tsquery('simple', ${rankQuery}))`;
       }
+    } else if (
+      input.q?.trim() &&
+      !nlParsed?.city &&
+      !nlParsed?.purpose &&
+      !nlParsed?.subType &&
+      nlParsed?.maxPriceRupees === undefined &&
+      nlParsed?.bedrooms === undefined
+    ) {
+      const rawLike = `%${escapeLikePattern(input.q)}%`;
+      conditions.push(
+        Prisma.sql`(l."title" ILIKE ${rawLike} OR l."description" ILIKE ${rawLike} OR p."locality" ILIKE ${rawLike})`,
+      );
     }
 
     const whereSql = Prisma.join(conditions, " AND ");

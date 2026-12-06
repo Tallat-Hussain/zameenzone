@@ -10,11 +10,27 @@ import { AreaUnit, ListingState } from "@/lib/constants";
 import { generatePropertySvgDataUri } from "@/lib/synthetic-assets";
 import { CreateListingSchema, ModerateListingSchema, UpdateListingSchema } from "./validators";
 
-async function nextListingCode(): Promise<string> {
+async function nextListingCode(tx: Parameters<Parameters<typeof db.$transaction>[0]>[0]): Promise<string> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(77665511)`;
   const year = new Date().getFullYear();
-  const count = await db.listing.count();
-  const seq = String(count + 1).padStart(6, "0");
-  return `ZS-${year}-${seq}`;
+  const prefix = `ZS-${year}-`;
+  const latest = await tx.listing.findFirst({
+    where: { listingCode: { startsWith: prefix } },
+    orderBy: { listingCode: "desc" },
+    select: { listingCode: true },
+  });
+  let nextNum = 1;
+  if (latest?.listingCode) {
+    const tail = Number(latest.listingCode.slice(prefix.length));
+    if (Number.isFinite(tail) && tail >= 1) nextNum = Math.floor(tail) + 1;
+  }
+  // Guarantee uniqueness even if legacy codes exist
+  while (true) {
+    const candidate = `${prefix}${String(nextNum).padStart(6, "0")}`;
+    const clash = await tx.listing.findUnique({ where: { listingCode: candidate }, select: { id: true } });
+    if (!clash) return candidate;
+    nextNum += 1;
+  }
 }
 
 export async function createListingDraft(
@@ -63,10 +79,10 @@ export async function createListingDraft(
     }
   }
 
-  const listingCode = await nextListingCode();
   const initialStatus: ListingState = input.submitImmediately ? "SUBMITTED" : "DRAFT";
 
   const created = await db.$transaction(async (tx) => {
+    const listingCode = await nextListingCode(tx);
     const property = await tx.property.create({
       data: {
         ownerId: user.id,
@@ -76,6 +92,8 @@ export async function createListingDraft(
         district: input.district,
         city: input.city,
         locality: input.locality,
+        phaseName: input.phaseName ?? null,
+        blockName: input.blockName ?? null,
         streetAddress: input.streetAddress ?? null,
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
@@ -87,6 +105,7 @@ export async function createListingDraft(
         frontageFt: input.frontageFt ?? null,
         bedrooms: input.bedrooms,
         bathrooms: input.bathrooms,
+        furnished: input.furnished,
         kitchens: input.kitchens,
         floors: input.floors,
         constructionYear: input.constructionYear ?? null,
@@ -412,8 +431,11 @@ export async function updateListingDetails(
       input.areaUnit !== undefined ||
       input.bedrooms !== undefined ||
       input.bathrooms !== undefined ||
+      input.furnished !== undefined ||
       input.city !== undefined ||
       input.locality !== undefined ||
+      input.phaseName !== undefined ||
+      input.blockName !== undefined ||
       input.amenities !== undefined
     ) {
       const areaVal = input.areaValue ?? listing.property.areaValue;
@@ -428,8 +450,11 @@ export async function updateListingDetails(
           normalizedAreaSqFt: toSquareFeet(areaVal, areaUnit, marlaSqFt),
           ...(input.bedrooms !== undefined ? { bedrooms: input.bedrooms } : {}),
           ...(input.bathrooms !== undefined ? { bathrooms: input.bathrooms } : {}),
+          ...(input.furnished !== undefined ? { furnished: input.furnished } : {}),
           ...(input.city !== undefined ? { city: input.city } : {}),
           ...(input.locality !== undefined ? { locality: input.locality } : {}),
+          ...(input.phaseName !== undefined ? { phaseName: input.phaseName } : {}),
+          ...(input.blockName !== undefined ? { blockName: input.blockName } : {}),
           ...(input.amenities !== undefined ? { amenitiesJson: JSON.stringify(input.amenities) } : {}),
         },
       });
@@ -488,6 +513,7 @@ export async function updateListingDetails(
         ...(input.descriptionUr !== undefined ? { descriptionUr: input.descriptionUr } : {}),
         ...(input.negotiable !== undefined ? { negotiable: input.negotiable } : {}),
         ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
+        ...(input.societyId !== undefined ? { societyId: input.societyId } : {}),
         pricePaisa: newPricePaisa,
         status: nextStatus,
         ...(nextStatus === "SUBMITTED" ? { reviewedById: null } : {}),

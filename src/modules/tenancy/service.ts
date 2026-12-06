@@ -91,3 +91,61 @@ export async function createTenancy(landlordId: string, input: z.infer<typeof Cr
     },
   });
 }
+
+export async function createMaintenanceRequest(
+  landlordId: string,
+  input: { tenancyId: string; title: string; description?: string; provider?: string; costRupees?: number },
+) {
+  const tenancy = await db.tenancy.findUnique({ where: { id: input.tenancyId } });
+  if (!tenancy || tenancy.landlordId !== landlordId) {
+    throw new AppError("FORBIDDEN", "Not authorized to modify this tenancy", 403);
+  }
+  return db.maintenanceRequest.create({
+    data: {
+      tenancyId: tenancy.id,
+      title: input.title.trim(),
+      description: input.description?.trim() || "Maintenance request",
+      provider: input.provider?.trim() || null,
+      costPaisa: Money.fromRupees(input.costRupees || 0).paisa,
+    },
+  });
+}
+
+export async function markRentSchedulePaid(landlordId: string, scheduleId: string) {
+  const schedule = await db.rentSchedule.findUnique({
+    where: { id: scheduleId },
+    include: { tenancy: { select: { landlordId: true } } },
+  });
+  if (!schedule || schedule.tenancy.landlordId !== landlordId) {
+    throw new AppError("FORBIDDEN", "Not authorized to update this rent schedule", 403);
+  }
+  return db.rentSchedule.update({
+    where: { id: schedule.id },
+    data: { status: "PAID", paidAt: new Date() },
+  });
+}
+
+export async function settleSecurityDeposit(
+  landlordId: string,
+  depositId: string,
+  deductionRupees: number = 0,
+) {
+  const dep = await db.securityDeposit.findUnique({
+    where: { id: depositId },
+    include: { tenancy: { select: { landlordId: true } } },
+  });
+  if (!dep || dep.tenancy.landlordId !== landlordId) {
+    throw new AppError("FORBIDDEN", "Not authorized to settle this security deposit", 403);
+  }
+  const deductionPaisa = Money.fromRupees(Math.max(0, deductionRupees)).paisa;
+  if (deductionPaisa > dep.amountPaisa) {
+    throw new AppError("INVALID_DEDUCTION", "Deduction cannot exceed deposit held", 400);
+  }
+  return db.securityDeposit.update({
+    where: { id: dep.id },
+    data: {
+      deductionPaisa,
+      status: deductionPaisa > 0n ? "DEDUCTED" : "REFUNDED",
+    },
+  });
+}
