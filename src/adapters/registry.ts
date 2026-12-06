@@ -12,7 +12,7 @@ import {
 import { ProductionEmailSender } from "./email/provider-email-sender";
 import { ProductionSmsSender } from "./sms/provider-sms-sender";
 import { HybridAiProvider } from "./local/ai-provider";
-import { LocalDiskFileStorage } from "./local/file-storage";
+import { CloudFileStorage } from "./storage/cloud-file-storage";
 import { TurfGeoRepository } from "./local/geo-repository";
 import { SandboxIdentityVerifier } from "./local/identity-verifier";
 import { SandboxPaymentGateway } from "./local/payment-gateway";
@@ -43,7 +43,7 @@ export function getAdapters(): AdapterRegistry {
       emailSender: new ProductionEmailSender(),
       smsSender: new ProductionSmsSender(),
       paymentGateway: new SandboxPaymentGateway(),
-      fileStorage: new LocalDiskFileStorage(),
+      fileStorage: new CloudFileStorage(),
       searchEngine: new PostgresSearchEngine(),
       geoRepository: new TurfGeoRepository(),
       aiProvider: new HybridAiProvider(),

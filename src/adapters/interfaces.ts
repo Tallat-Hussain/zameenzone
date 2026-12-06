@@ -44,6 +44,13 @@ export interface StoredFile {
   mimeType: string;
 }
 
+export interface PresignedUploadResult {
+  mode: "s3-presigned" | "server-upload";
+  storageKey: string;
+  uploadUrl: string;
+  headers?: Record<string, string>;
+}
+
 export interface FileStorage {
   save(params: {
     folder: "public" | "private";
@@ -53,6 +60,12 @@ export interface FileStorage {
   }): Promise<StoredFile>;
   read(storageKey: string): Promise<Buffer>;
   delete(storageKey: string): Promise<void>;
+  createPresignedUpload?(params: {
+    folder: "public" | "private";
+    filename: string;
+    mimeType: string;
+  }): Promise<PresignedUploadResult>;
+  getSignedDownloadUrl?(storageKey: string, ttlSeconds?: number): Promise<string | null>;
 }
 
 export interface SearchQueryInput {

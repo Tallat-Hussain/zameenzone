@@ -26,7 +26,7 @@ Every public search query MUST enforce these filters unconditionally:
 | `bedrooms` | `bedrooms` | `N+` semantics (`Property.bedrooms >= N`). |
 | `bathrooms` | `bathrooms` | `N+` semantics (`Property.bathrooms >= N`). |
 | `furnished` | `furnished` | Boolean filter (`"true"` -> furnished only, `"false"` -> unfurnished only, omitted -> all). |
-| `condition` | `condition` | Exact match on `Property.condition` (`NEW`, `GOOD`, `RENOVATED`, `UNDER_CONSTRUCTION`, `OLD`). |
+| `condition` | `condition` | Exact match on `Property.condition` (`BRAND_NEW`, `EXCELLENT`, `GOOD`, `RENOVATION_NEEDED`, `UNDER_CONSTRUCTION`). |
 | `amenities`, `amenitiesMode` | `amenities`, `amenitiesMode` | Comma-separated or repeated `amenities` tokens matched case-insensitively against `Property.amenitiesJson`. `amenitiesMode`: `AND` (default — listing must have ALL selected amenities) or `OR` (listing must have AT LEAST ONE). |
 | `verifiedOnly` | `verifiedOnly` | Boolean (`"true"`). Requires an active `VerificationRequest` with `status = 'APPROVED_BADGE'`. |
 | `postedWithinDays` | `postedWithinDays` | Positive integer (`1`, `7`, `30`). Requires `COALESCE(publishedAt, createdAt) >= NOW() - interval`. |

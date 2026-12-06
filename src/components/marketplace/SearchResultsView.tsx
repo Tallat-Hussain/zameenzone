@@ -568,9 +568,10 @@ export function SearchResultsView({ defaultPurpose }: { defaultPurpose: "SALE" |
               </label>
               <Select id="filter-condition" value={condition} onChange={(e) => setCondition(e.target.value)}>
                 <option value="">Any</option>
-                <option value="NEW">New</option>
+                <option value="BRAND_NEW">Brand New</option>
+                <option value="EXCELLENT">Excellent</option>
                 <option value="GOOD">Good</option>
-                <option value="RENOVATED">Renovated</option>
+                <option value="RENOVATION_NEEDED">Renovation Needed</option>
                 <option value="UNDER_CONSTRUCTION">Under Construction</option>
               </Select>
             </div>
