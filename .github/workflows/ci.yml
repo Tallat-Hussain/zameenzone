@@ -2,13 +2,44 @@ name: ZAMEENZONE CI & DevSecOps
 
 on:
   push:
-    branches: [main]
+    branches: [main, production-ready]
   pull_request:
-    branches: [main]
+    branches: [main, production-ready]
 
 jobs:
-  quality-and-security:
+  quality-security-and-e2e:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zameenzone_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/zameenzone_ci?schema=public"
+      DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:5432/zameenzone_ci?schema=public"
+      DATABASE_URL_TEST: "postgresql://postgres:postgres@127.0.0.1:5432/zameenzone_test?schema=public"
+      APP_SURFACE: "public"
+      PUBLIC_APP_URL: "http://127.0.0.1:3000"
+      ADMIN_APP_URL: "http://127.0.0.1:3001"
+      NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000"
+      APP_SECRET: "ci-app-secret-value-at-least-32-chars-long"
+      ADMIN_SESSION_SECRET: "ci-admin-session-secret-at-least-32-chars"
+      ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      PAYMENT_WEBHOOK_SECRET: "ci-webhook-secret-change-me-32chars"
+      JOBS_API_SECRET: "ci-jobs-secret-32chars"
+      CRON_SECRET: "ci-cron-secret-32chars"
+      ENABLE_DEV_OUTBOX: "true"
+
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,17 +50,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate Prisma Client & Migrate
-        env:
-          DATABASE_URL: "file:./dev.db"
-          APP_SECRET: "ci-app-secret-value-at-least-32-chars"
-          ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-          PAYMENT_WEBHOOK_SECRET: "ci-webhook-secret-change-me"
-          JOBS_API_SECRET: "ci-jobs-secret"
+      - name: Prepare PostgreSQL databases, migrations & reference seed
         run: |
+          psql "$DATABASE_URL" -c "CREATE DATABASE zameenzone_test;"
           npx prisma generate
           npx prisma migrate deploy
           npm run seed
+          DATABASE_URL="$DATABASE_URL_TEST" DIRECT_URL="$DATABASE_URL_TEST" npx prisma migrate deploy
 
       - name: Typecheck
         run: npm run typecheck
@@ -37,11 +64,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Unit Tests
+      - name: Unit & Integration Tests (PostgreSQL)
         run: npm run test
 
-      - name: Production Build
+      - name: Production Build (Public Surface)
         run: npm run build
+
+      - name: Install Playwright Chromium & Run E2E Crawler + Golden Path
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
 
       - name: Generate CycloneDX SBOM
         run: npm run sbom
