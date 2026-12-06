@@ -3,6 +3,9 @@ import { db } from "@/lib/db";
 import { ADMIN_SESSION_COOKIE_NAME, getCurrentAdminSessionUser } from "@/lib/api-auth";
 import { writeAuditLog } from "@/lib/audit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST() {
   const ctx = await getCurrentAdminSessionUser().catch(() => null);
   if (ctx) {

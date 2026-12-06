@@ -3,6 +3,9 @@ import { getCurrentSessionUser } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { Money } from "@/lib/money";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const session = await getCurrentSessionUser();

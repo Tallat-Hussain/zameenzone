@@ -29,7 +29,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["sharp"],
+  serverExternalPackages: ["sharp", "@prisma/client", "prisma", "argon2"],
   typescript: {
     ignoreBuildErrors: process.env.SKIP_NEXT_TYPECHECK === "1",
   },

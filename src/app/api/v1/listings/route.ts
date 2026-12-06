@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { CreateListingSchema } from "@/modules/listings/validators";
 import { createListingDraft, toListingApiDto } from "@/modules/listings/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     const scope = request.nextUrl.searchParams.get("scope") ?? "public";

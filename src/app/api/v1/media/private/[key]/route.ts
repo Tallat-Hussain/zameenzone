@@ -9,6 +9,9 @@ import { handleApiError, AppError, ok } from "@/lib/api-response";
  * Access-checked route for private verification & payment documents (BR-013, SEC-020).
  * Super-admins do not automatically bypass ownership/assignment checks (SRS §30).
  */
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ key: string }> },

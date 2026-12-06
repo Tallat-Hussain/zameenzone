@@ -25,6 +25,9 @@ const TaxonomySchema = z.object({
   active: z.boolean().default(true),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     await requireAdminAuth();

@@ -10,6 +10,9 @@ import {
   listPublicAgencies,
 } from "@/modules/organizations/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     if (request.nextUrl.searchParams.get("mine") === "1") {

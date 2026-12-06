@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { rollbackCmsRevision, saveCmsContent, UpsertCmsSchema } from "@/modules/cms/service";
 import { writeAuditLog } from "@/lib/audit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     await requireAdminCan("cms:manage");

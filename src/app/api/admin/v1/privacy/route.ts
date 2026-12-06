@@ -16,6 +16,9 @@ const HoldSchema = z.object({
   holdId: z.string().optional(),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAdminCan("privacy:legal_hold");

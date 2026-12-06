@@ -8,6 +8,9 @@ import { handleApiError, AppError, ok } from "@/lib/api-response";
 /**
  * Admin-surface private evidence & bank-receipt download (enforces SRS §30: Super Admin cannot bypass).
  */
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ key: string }> },

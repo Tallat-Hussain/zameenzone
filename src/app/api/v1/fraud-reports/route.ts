@@ -12,6 +12,9 @@ const FraudReportSchema = z.object({
   description: z.string().trim().min(10).max(2000),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     await requireCan("support:manage");

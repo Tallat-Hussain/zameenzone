@@ -11,6 +11,9 @@ const PresignSchema = z.object({
   folder: z.enum(["public", "private"]).default("public"),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     await requireCan("document:upload");

@@ -3,6 +3,9 @@ import { ok, handleApiError, AppError } from "@/lib/api-response";
 import { requireAdminCan } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     await requireAdminCan("verification:review");

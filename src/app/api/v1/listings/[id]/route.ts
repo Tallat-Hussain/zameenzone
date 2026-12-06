@@ -6,6 +6,9 @@ import { db } from "@/lib/db";
 import { UpdateListingSchema } from "@/modules/listings/validators";
 import { toListingApiDto, updateListingDetails } from "@/modules/listings/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> },

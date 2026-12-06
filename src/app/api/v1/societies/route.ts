@@ -9,6 +9,9 @@ import {
   importSocietyGisLayer,
 } from "@/modules/gis/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     const city = request.nextUrl.searchParams.get("city") ?? undefined;

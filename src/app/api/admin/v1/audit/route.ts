@@ -4,6 +4,9 @@ import { requireAdminCan } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { verifyAuditChain } from "@/lib/audit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     await requireAdminCan("admin:audit_read");

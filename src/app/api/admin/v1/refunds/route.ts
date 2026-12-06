@@ -11,6 +11,9 @@ const RefundSchema = z.object({
   approvalRequestId: z.string().optional(),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const { user } = await requireAdminCan("finance:refund", {}, { requireStepUp: true });

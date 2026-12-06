@@ -18,6 +18,9 @@ const FinalizeUploadSchema = z.object({
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const { user } = await requireCan("document:upload");

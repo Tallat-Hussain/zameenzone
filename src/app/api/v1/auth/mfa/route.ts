@@ -4,6 +4,9 @@ import { requireAuth } from "@/lib/api-auth";
 import { MfaActionSchema } from "@/modules/auth/validators";
 import { setupOrToggleMfa } from "@/modules/auth/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const { user, sessionId } = await requireAuth();

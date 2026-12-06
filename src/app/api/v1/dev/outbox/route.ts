@@ -3,6 +3,9 @@ import { db } from "@/lib/db";
 import { ok, handleApiError } from "@/lib/api-response";
 import { getEnv } from "@/lib/env";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     const env = getEnv();

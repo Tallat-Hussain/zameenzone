@@ -4,6 +4,9 @@ import { getClientIpAndUa } from "@/lib/api-auth";
 import { SetPasswordFromTokenSchema } from "@/modules/auth/validators";
 import { setPasswordFromToken } from "@/modules/auth/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const { ipAddress } = await getClientIpAndUa();

@@ -5,6 +5,9 @@ import { assertRateLimit } from "@/lib/rate-limit";
 import { VerifyOtpSchema } from "@/modules/auth/validators";
 import { verifyOtpCode } from "@/modules/auth/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const { ipAddress } = await getClientIpAndUa();

@@ -2,6 +2,9 @@ import { db } from "@/lib/db";
 import { ok, fail } from "@/lib/api-response";
 import { verifyAuditChain } from "@/lib/audit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const start = Date.now();

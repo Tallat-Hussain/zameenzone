@@ -4,6 +4,9 @@ import { ok, handleApiError } from "@/lib/api-response";
 import { requireAdminCan } from "@/lib/api-auth";
 import { runJobsTick } from "@/jobs/runner";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const jobSecret = request.headers.get("x-jobs-secret");

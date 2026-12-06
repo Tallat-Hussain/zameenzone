@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { writeAuditLog } from "@/lib/audit";
 import { Money } from "@/lib/money";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const { user } = await requireAdminCan("admin:config_manage", {}, { requireStepUp: true });

@@ -62,41 +62,55 @@ export function resetEnvCacheForTest(): void {
 }
 
 export function getEnv(): AppEnv {
-  if (cachedEnv) return cachedEnv;
+  const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
+  if (cachedEnv && !isBuildPhase) return cachedEnv;
 
   const isProd = process.env.NODE_ENV === "production";
   const isTest = process.env.NODE_ENV === "test";
+  // Skip strict secret/DB requirements only during Next.js static build evaluation or non-production
+  const allowBuildOrDevDefaults = isBuildPhase || !isProd;
+
+  const nonEmpty = (val: string | undefined) => (val && val.trim().length > 0 ? val : undefined);
 
   const resolvedDbUrl =
-    isTest && process.env.DATABASE_URL_TEST
+    isTest && nonEmpty(process.env.DATABASE_URL_TEST)
       ? process.env.DATABASE_URL_TEST
-      : process.env.DATABASE_URL ??
-        (isProd ? undefined : "postgresql://postgres@127.0.0.1:5433/zameenzone_dev?schema=public");
+      : nonEmpty(process.env.DATABASE_URL) ??
+        (allowBuildOrDevDefaults
+          ? "postgresql://postgres@127.0.0.1:5433/zameenzone_dev?schema=public"
+          : undefined);
 
   const parsed = EnvSchema.safeParse({
     DATABASE_URL: resolvedDbUrl,
-    DIRECT_URL: process.env.DIRECT_URL ?? resolvedDbUrl ?? "",
+    DIRECT_URL: nonEmpty(process.env.DIRECT_URL) ?? resolvedDbUrl ?? "",
     DATABASE_URL_TEST: process.env.DATABASE_URL_TEST ?? "",
-    APP_SURFACE: process.env.APP_SURFACE ?? "public",
-    PUBLIC_APP_URL: process.env.PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
-    ADMIN_APP_URL: process.env.ADMIN_APP_URL ?? "http://localhost:3001",
+    APP_SURFACE: process.env.APP_SURFACE === "admin" ? "admin" : "public",
+    PUBLIC_APP_URL:
+      nonEmpty(process.env.PUBLIC_APP_URL) ??
+      nonEmpty(process.env.NEXT_PUBLIC_APP_URL) ??
+      "http://localhost:3000",
+    ADMIN_APP_URL: nonEmpty(process.env.ADMIN_APP_URL) ?? "http://localhost:3001",
     APP_SECRET:
-      process.env.APP_SECRET ??
-      (isProd ? undefined : "dev-app-secret-change-in-production-32bytes-min"),
+      nonEmpty(process.env.APP_SECRET) ??
+      (allowBuildOrDevDefaults ? "dev-app-secret-change-in-production-32bytes-min" : undefined),
     ADMIN_SESSION_SECRET:
-      process.env.ADMIN_SESSION_SECRET ??
-      (isProd ? undefined : "dev-admin-session-secret-change-in-production-32b"),
+      nonEmpty(process.env.ADMIN_SESSION_SECRET) ??
+      (allowBuildOrDevDefaults ? "dev-admin-session-secret-change-in-production-32b" : undefined),
     ENCRYPTION_KEY:
-      process.env.ENCRYPTION_KEY ??
-      (isProd ? undefined : "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+      nonEmpty(process.env.ENCRYPTION_KEY) ??
+      (allowBuildOrDevDefaults
+        ? "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        : undefined),
     PAYMENT_WEBHOOK_SECRET:
-      process.env.PAYMENT_WEBHOOK_SECRET ??
-      (isProd ? undefined : "dev-payment-webhook-hmac-secret-change-me"),
+      nonEmpty(process.env.PAYMENT_WEBHOOK_SECRET) ??
+      (allowBuildOrDevDefaults ? "dev-payment-webhook-hmac-secret-change-me" : undefined),
     JOBS_API_SECRET:
-      process.env.JOBS_API_SECRET ??
-      (isProd ? undefined : "dev-jobs-runner-secret-change-me"),
-    CRON_SECRET: process.env.CRON_SECRET ?? (isProd ? "" : "dev-cron-secret-change-me"),
-    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+      nonEmpty(process.env.JOBS_API_SECRET) ??
+      (allowBuildOrDevDefaults ? "dev-jobs-runner-secret-change-me" : undefined),
+    CRON_SECRET:
+      nonEmpty(process.env.CRON_SECRET) ??
+      (allowBuildOrDevDefaults ? "dev-cron-secret-change-me" : ""),
+    NEXT_PUBLIC_APP_URL: nonEmpty(process.env.NEXT_PUBLIC_APP_URL) ?? "http://localhost:3000",
     NODE_ENV: process.env.NODE_ENV ?? "development",
     ENABLE_DEV_OUTBOX: process.env.ENABLE_DEV_OUTBOX ?? "false",
     DEV_SKIP_STAFF_MFA: process.env.DEV_SKIP_STAFF_MFA ?? "false",
@@ -134,6 +148,8 @@ export function getEnv(): AppEnv {
     data.ENABLE_DEV_OUTBOX = false;
   }
 
-  cachedEnv = data;
+  if (!isBuildPhase) {
+    cachedEnv = data;
+  }
   return data;
 }

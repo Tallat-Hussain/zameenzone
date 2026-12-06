@@ -7,6 +7,9 @@ import { searchMarketplaceListings } from "@/modules/search/service";
 
 const VALID_SORTS = new Set(["relevance", "price_asc", "price_desc", "newest", "area_asc", "area_desc"]);
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     const sp = request.nextUrl.searchParams;

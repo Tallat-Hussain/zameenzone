@@ -7,6 +7,9 @@ import {
   ReserveUnitSchema,
 } from "@/modules/projects/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();

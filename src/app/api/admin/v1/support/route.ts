@@ -4,6 +4,9 @@ import { requireAdminCan } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { updateSupportTicket } from "@/modules/support/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     await requireAdminCan("support:manage");

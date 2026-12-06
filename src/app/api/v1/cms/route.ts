@@ -3,6 +3,9 @@ import { ok, handleApiError } from "@/lib/api-response";
 import { requireAuth } from "@/lib/api-auth";
 import { listPublishedCms, rollbackCmsRevision, saveCmsContent, UpsertCmsSchema } from "@/modules/cms/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     const type = request.nextUrl.searchParams.get("type") ?? undefined;

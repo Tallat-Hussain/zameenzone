@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+export const dynamic = "force-dynamic";
+
 export default async function PortalHubPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   const p = `/${locale}/portal`;

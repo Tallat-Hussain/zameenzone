@@ -11,6 +11,9 @@ const ManualBankPaymentSchema = z.object({
   receiptStorageKey: z.string().trim().min(4).max(300),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const { user } = await requireAuth();

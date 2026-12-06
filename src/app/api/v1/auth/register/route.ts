@@ -5,6 +5,9 @@ import { assertRateLimit } from "@/lib/rate-limit";
 import { RegisterSchema } from "@/modules/auth/validators";
 import { registerUser } from "@/modules/auth/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const meta = await getClientIpAndUa();

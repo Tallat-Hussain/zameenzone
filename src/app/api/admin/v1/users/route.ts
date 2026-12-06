@@ -10,6 +10,9 @@ const UpdateUserStatusSchema = z.object({
   reason: z.string().trim().min(3).max(300),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     const { user } = await requireAdminAuth();

@@ -12,6 +12,9 @@ const VerifyBankPaymentSchema = z.object({
   reason: z.string().trim().max(300).optional(),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     // SRS §30: Finance only (Super Admin denied)

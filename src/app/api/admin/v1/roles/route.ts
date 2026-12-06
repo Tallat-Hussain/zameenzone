@@ -3,6 +3,9 @@ import { ok, handleApiError } from "@/lib/api-response";
 import { requireAdminCan } from "@/lib/api-auth";
 import { GrantRoleSchema, requestOrApproveRoleGrant } from "@/modules/admin/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const { user } = await requireAdminCan("admin:role_grant", {}, { requireStepUp: true });

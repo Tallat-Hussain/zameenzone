@@ -13,6 +13,9 @@ const ResolveSchema = z.object({
   reason: z.string().trim().max(300).optional(),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAdminAuth();

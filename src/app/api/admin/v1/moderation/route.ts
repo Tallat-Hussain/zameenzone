@@ -12,6 +12,9 @@ const AdminModerateBodySchema = ModerateListingSchema.extend({
   listingId: z.string().min(1),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAdminAuth();

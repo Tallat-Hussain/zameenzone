@@ -28,6 +28,9 @@ async function handleCron(request: NextRequest) {
   }
 }
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   return handleCron(request);
 }

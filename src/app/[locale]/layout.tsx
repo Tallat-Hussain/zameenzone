@@ -9,6 +9,8 @@ import { getCurrentSessionUser } from "@/lib/api-auth";
 import { getAppSurface } from "@/lib/surface";
 import { db } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 export default async function LocaleLayout({
   children,
   params,

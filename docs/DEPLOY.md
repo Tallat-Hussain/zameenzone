@@ -34,30 +34,57 @@ Create an Upstash Redis REST database and set `UPSTASH_REDIS_REST_URL` and `UPST
 
 ---
 
-## 2. Environment Variables Matrix
+## 2. Environment Variables Matrix (Build-Time vs Runtime-Only)
+
+**Build-Time Guarantee:** `npm run build` (`prisma generate && next build`) requires **zero secrets and zero database connectivity** (`NEXT_PHASE=phase-production-build` skips strict validation, `db` instantiates lazily on first runtime query, and all API routes and dynamic pages export `dynamic = "force-dynamic"`). All sensitive variables below are **Runtime-Only** unless explicitly marked for client bundle inlining (`NEXT_PUBLIC_*`).
 
 Generate independent 32-byte secrets for each secret variable (`openssl rand -hex 32`):
 
-| Variable | Public Project | Admin Project | Notes |
+### Project 1: Public Marketplace (`zameenzone-public`)
+
+| Variable | Phase | Required | Example / Notes |
 | --- | --- | --- | --- |
-| `APP_SURFACE` | `public` | `admin` | Edge-safe surface isolation in `src/middleware.ts` |
-| `DATABASE_URL` | Yes | Yes | Pooled PostgreSQL URL |
-| `DIRECT_URL` | Yes | Yes | Direct PostgreSQL URL (migrations) |
-| `PUBLIC_APP_URL` | `https://zameenzone.pk` | `https://zameenzone.pk` | Public canonical origin |
-| `ADMIN_APP_URL` | `https://admin.zameenzone.pk` | `https://admin.zameenzone.pk` | Admin canonical origin (links in staff invites) |
-| `NEXT_PUBLIC_APP_URL` | `https://zameenzone.pk` | `https://admin.zameenzone.pk` | Client canonical origin |
-| `APP_SECRET` | `<64-hex>` | `<64-hex>` | Shared or public session signing secret |
-| `ADMIN_SESSION_SECRET` | `<distinct-64-hex>` | `<distinct-64-hex>` | **Must differ** from `APP_SECRET`; signs `zz_admin_session` |
-| `ENCRYPTION_KEY` | `<64-hex>` | `<64-hex>` | Exact 64-char hex AES-256-GCM key for CNIC/TOTP |
-| `PAYMENT_WEBHOOK_SECRET` | `<64-hex>` | `<64-hex>` | HMAC payment webhook verification |
-| `JOBS_API_SECRET` | `<64-hex>` | `<64-hex>` | Internal jobs trigger |
-| `CRON_SECRET` | `<64-hex>` | Optional | Bearer secret sent automatically by Vercel Cron |
-| `ENABLE_DEV_OUTBOX` | `false` | `false` | Never enable in production |
-| `RESEND_API_KEY` / `SMTP_*` | Yes | Yes | Required for OTPs, invitations, password resets |
-| `EMAIL_FROM` | Yes | Yes | Verified sender address |
-| `S3_*` or `BLOB_READ_WRITE_TOKEN` | Yes | Yes | Object storage for uploads & private evidence |
-| `UPSTASH_REDIS_REST_*` | Yes | Yes | Distributed rate limit & brute-force lockout |
-| `GEMINI_API_KEY` | Optional | Optional | Optional NL search/description enhancement |
+| `NEXT_PUBLIC_APP_URL` | Build + Runtime | Yes | `https://zameenzone.pk` (inlined in metadata/robots/sitemap) |
+| `APP_SURFACE` | Runtime (optional at build, defaults `public`) | Yes | `public` |
+| `DATABASE_URL` | Runtime Only | Yes | Pooled PostgreSQL URL |
+| `DIRECT_URL` | Migrations Only | Yes (for `prisma migrate deploy`) | Direct unpooled PostgreSQL URL |
+| `PUBLIC_APP_URL` | Runtime Only | Yes | `https://zameenzone.pk` |
+| `ADMIN_APP_URL` | Runtime Only | Yes | `https://admin.zameenzone.pk` |
+| `APP_SECRET` | Runtime Only | Yes | `<64-hex>` |
+| `ADMIN_SESSION_SECRET` | Runtime Only | Yes | `<distinct-64-hex>` (must differ from `APP_SECRET`) |
+| `ENCRYPTION_KEY` | Runtime Only | Yes | Exact 64-char hex AES-256-GCM key |
+| `PAYMENT_WEBHOOK_SECRET` | Runtime Only | Yes | `<64-hex>` |
+| `JOBS_API_SECRET` | Runtime Only | Yes | `<64-hex>` |
+| `CRON_SECRET` | Runtime Only | Yes | Bearer secret sent by Vercel Cron to `/api/cron/tick` |
+| `ENABLE_DEV_OUTBOX` | Runtime Only | No | `false` (always disabled when `NODE_ENV=production`) |
+| `RESEND_API_KEY` / `SMTP_*` | Runtime Only | Yes (one email provider) | Required in prod for OTPs & password resets |
+| `EMAIL_FROM` | Runtime Only | Yes | `ZAMEENZONE <no-reply@zameenzone.pk>` |
+| `S3_*` or `BLOB_READ_WRITE_TOKEN` | Runtime Only | Yes (one storage provider) | Object storage (`S3_PUBLIC_BASE_URL` for public media) |
+| `UPSTASH_REDIS_REST_*` | Runtime Only | Recommended | Distributed rate limiting (falls back to Postgres bucket) |
+| `GEMINI_API_KEY` | Runtime Only | Optional | Optional NL search/description enhancement |
+
+### Project 2: Staff & Admin Plane (`zameenzone-admin`)
+
+| Variable | Phase | Required | Example / Notes |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL` | Build + Runtime | Yes | `https://admin.zameenzone.pk` |
+| `APP_SURFACE` | Runtime Only (defaults `public` if unset) | Yes | **`admin`** |
+| `DATABASE_URL` | Runtime Only | Yes | Same pooled PostgreSQL URL as Public |
+| `DIRECT_URL` | Migrations Only | Optional (if migrations run from Public/CI) | Direct PostgreSQL URL |
+| `PUBLIC_APP_URL` | Runtime Only | Yes | `https://zameenzone.pk` |
+| `ADMIN_APP_URL` | Runtime Only | Yes | `https://admin.zameenzone.pk` (links in staff invites) |
+| `APP_SECRET` | Runtime Only | Yes | `<64-hex>` |
+| `ADMIN_SESSION_SECRET` | Runtime Only | Yes | `<distinct-64-hex>` (signs `zz_admin_session`) |
+| `ENCRYPTION_KEY` | Runtime Only | Yes | Same 64-char hex key as Public (shared encrypted PII/TOTP) |
+| `PAYMENT_WEBHOOK_SECRET` | Runtime Only | Yes | `<64-hex>` |
+| `JOBS_API_SECRET` | Runtime Only | Yes | `<64-hex>` |
+| `CRON_SECRET` | Runtime Only | Optional | Not needed unless admin cron runs separately |
+| `ENABLE_DEV_OUTBOX` | Runtime Only | No | `false` |
+| `RESEND_API_KEY` / `SMTP_*` | Runtime Only | Yes (one email provider) | Sends staff invitation & set-password emails |
+| `EMAIL_FROM` | Runtime Only | Yes | `ZAMEENZONE <no-reply@zameenzone.pk>` |
+| `S3_*` or `BLOB_READ_WRITE_TOKEN` | Runtime Only | Yes (one storage provider) | Reads private verification docs & bank receipts (`S3_PRIVATE_BUCKET`) |
+| `UPSTASH_REDIS_REST_*` | Runtime Only | Recommended | Admin strict rate limiting & lockout |
+| `BOOTSTRAP_ADMIN_EMAIL` | CLI Only | One-time | Only set when running `npm run admin:bootstrap` |
 
 ---
 
@@ -83,7 +110,7 @@ The bootstrap command sends a single-use **set-password** link (`24h` TTL) to `B
 ## 4. Vercel Build & Cron Configuration
 
 1. In Vercel Project Settings (**both** `zameenzone-public` and `zameenzone-admin`):
-   - **Build Command**: `npx prisma generate && npm run build` (or run `prisma migrate deploy && npx prisma generate && npm run build` on the Public project only so migrations run once per release).
+   - **Build Command**: `npm run build` (runs `prisma generate && next build`, backed by `postinstall: prisma generate`). If you prefer running migrations automatically on deploy from the Public project: `npx prisma migrate deploy && npm run build`.
    - **Node.js Version**: `22.x`.
    - Connect GitHub branch `main` (or `production-ready` for staging).
 2. **`vercel.json`** schedules `GET /api/cron/tick` daily at `02:00 UTC` (Vercel Hobby plan limit). On Vercel Pro, edit `schedule` to `"*/15 * * * *"` if finer cadence is desired.

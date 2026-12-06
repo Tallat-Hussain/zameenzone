@@ -3,6 +3,9 @@ import { ok, handleApiError } from "@/lib/api-response";
 import { requireAdminAuth } from "@/lib/api-auth";
 import { decideVerificationCase, OfficerDecisionSchema } from "@/modules/verification/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },

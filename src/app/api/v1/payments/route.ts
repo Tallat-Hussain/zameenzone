@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { Money } from "@/lib/money";
 import { initiateCheckout, InitiatePaymentSchema } from "@/modules/billing/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireCan("finance:payment_init");

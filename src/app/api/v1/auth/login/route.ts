@@ -6,6 +6,9 @@ import { LoginSchema } from "@/modules/auth/validators";
 import { loginUser } from "@/modules/auth/service";
 import { getEnv } from "@/lib/env";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const meta = await getClientIpAndUa();
