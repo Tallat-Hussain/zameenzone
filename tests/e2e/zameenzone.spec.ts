@@ -172,6 +172,16 @@ test.describe("Phase E: Playwright Crawler & Golden-Path E2E Verification", () =
       }
     }
 
+    const shotDir = process.env.SCREENSHOT_DIR;
+    if (shotDir) {
+      await page.goto("/en", { waitUntil: "networkidle" });
+      await page.screenshot({ path: `${shotDir}/home-en-desktop.png`, fullPage: false });
+      await page.goto("/en/buy", { waitUntil: "networkidle" });
+      await page.screenshot({ path: `${shotDir}/buy-en-desktop.png`, fullPage: false });
+      await page.goto("/ur", { waitUntil: "networkidle" });
+      await page.screenshot({ path: `${shotDir}/home-ur-rtl.png`, fullPage: false });
+    }
+
     // Mobile width check on key pages
     await page.setViewportSize({ width: 390, height: 844 });
     for (const mobileRoute of ["/en", "/en/buy", "/en/login", "/ur"]) {
@@ -182,6 +192,11 @@ test.describe("Phase E: Playwright Crawler & Golden-Path E2E Verification", () =
       expect(overflow, `Horizontal overflow on mobile ${mobileRoute}`).toBe(false);
     }
 
+    if (shotDir) {
+      await page.goto("/en", { waitUntil: "networkidle" });
+      await page.screenshot({ path: `${shotDir}/home-en-mobile.png`, fullPage: false });
+    }
+
     // Admin routes must return 404 on public surface
     for (const adminRoute of ["/en/admin", "/en/portal/admin", "/api/admin/v1/overview"]) {
       const res = await page.request.get(adminRoute);
@@ -189,6 +204,11 @@ test.describe("Phase E: Playwright Crawler & Golden-Path E2E Verification", () =
     }
 
     expect(errors, `Console/Page errors during crawl:\n${errors.join("\n")}`).toEqual([]);
+
+    // Custom 404 page renders styled message cleanly
+    const notFoundRes = await page.goto("/en/this-route-does-not-exist-404", { waitUntil: "networkidle" });
+    expect(notFoundRes?.status()).toBe(404);
+    await expect(page.getByText(/Page not found/i)).toBeVisible();
   });
 
   test("2. Golden-Path End-to-End: Listing creation -> independent moderation -> URL-synced search -> enquiry -> message -> visit -> offer", async ({

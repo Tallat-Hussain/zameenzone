@@ -411,7 +411,7 @@ export function SearchResultsView({ defaultPurpose }: { defaultPurpose: "SALE" |
                 Category
               </label>
               <Select id="filter-cat" value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="">All Categories</option>
+                <option value="">All</option>
                 <option value="RESIDENTIAL">Residential</option>
                 <option value="COMMERCIAL">Commercial</option>
                 <option value="LAND">Land / Plots</option>
