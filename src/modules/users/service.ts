@@ -6,6 +6,7 @@ import { AREA_UNITS, MARLA_STANDARDS } from "@/lib/constants";
 
 export const UpdateProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(100).optional(),
+  phone: z.string().trim().max(25).optional(),
   bio: z.string().trim().max(500).optional(),
   city: z.string().trim().max(80).optional(),
   addressLine: z.string().trim().max(200).optional(),
@@ -62,8 +63,14 @@ export async function getMyProfile(userId: string) {
 
 export async function updateMyProfile(userId: string, input: z.infer<typeof UpdateProfileSchema>) {
   await db.$transaction(async (tx) => {
-    if (input.fullName !== undefined) {
-      await tx.user.update({ where: { id: userId }, data: { fullName: input.fullName } });
+    if (input.fullName !== undefined || input.phone !== undefined) {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone || null } : {}),
+        },
+      });
     }
 
     await tx.userProfile.upsert({

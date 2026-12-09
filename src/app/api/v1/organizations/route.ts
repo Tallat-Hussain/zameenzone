@@ -1,16 +1,25 @@
 import { NextRequest } from "next/server";
 import { ok, handleApiError } from "@/lib/api-response";
-import { requireCan } from "@/lib/api-auth";
+import { requireAuth, requireCan } from "@/lib/api-auth";
 import {
   addOrganizationEmployee,
   AddEmployeeSchema,
   createBranch,
   CreateBranchSchema,
+  getUserOrganizations,
   listPublicAgencies,
 } from "@/modules/organizations/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
+    if (request.nextUrl.searchParams.get("mine") === "1") {
+      const { user } = await requireAuth();
+      const orgs = await getUserOrganizations(user.id);
+      return ok(orgs);
+    }
     const city = request.nextUrl.searchParams.get("city") ?? undefined;
     const agencies = await listPublicAgencies(city);
     return ok(agencies);

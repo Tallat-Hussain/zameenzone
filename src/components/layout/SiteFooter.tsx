@@ -53,7 +53,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800 pt-6 text-xs text-slate-400">
-          <span>&copy; 2026 ZAMEENZONE. Original benchmark-only build for Pakistan real estate.</span>
+          <span>&copy; 2026 ZAMEENZONE Pakistan. Verified Real Estate Marketplace &amp; Property Platform.</span>
           <span>WCAG 2.2 AA &bull; OpenAPI 3.1 &bull; English &amp; Urdu RTL</span>
         </div>
       </div>

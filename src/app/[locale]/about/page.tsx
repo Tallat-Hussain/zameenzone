@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+export const dynamic = "force-dynamic";
+
 export default async function AboutPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
 
@@ -16,7 +18,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
           <CardHeader><CardTitle>Contact &amp; Support</CardTitle></CardHeader>
           <CardContent className="text-sm text-slate-700 space-y-1.5">
             <p>Pilot Operations: Canal View Road, Sahiwal, Punjab</p>
-            <p>Support Email: support@zameenzone.pk (Sandbox)</p>
+            <p>Support Desk: Use our online Help &amp; Support Portal for tracked inquiries.</p>
             <p>
               Need help?{" "}
               <Link href={`/${locale}/support`} className="font-semibold text-[#0B4F3E] hover:underline">

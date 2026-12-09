@@ -5,6 +5,9 @@ import { getEnv } from "@/lib/env";
 import { getAdapters } from "@/adapters/registry";
 import { processPaymentWebhook } from "@/modules/billing/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     if (getEnv().NODE_ENV === "production") {

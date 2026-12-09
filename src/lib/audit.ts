@@ -42,6 +42,9 @@ export async function writeAuditLog(input: AuditInput) {
   const payloadJson = JSON.stringify(redactedPayload);
 
   return db.$transaction(async (tx) => {
+    // Serialize append-only hash-chain sequence allocation across concurrent Postgres writers
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(99887766)`;
+
     const last = await tx.auditLog.findFirst({
       orderBy: { seq: "desc" },
       select: { seq: true, entryHash: true },

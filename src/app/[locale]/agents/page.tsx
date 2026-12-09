@@ -72,7 +72,7 @@ export default function AgentsPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">Real Estate Agencies &amp; Brokers</h1>
-          <p className="text-sm text-slate-600">Directory of 20 seeded Pakistani agencies with verification credentials and ratings.</p>
+          <p className="text-sm text-slate-600">Directory of registered Pakistani real estate agencies with verification credentials and client reviews.</p>
         </div>
         <Select className="w-48" value={cityFilter} onChange={(e) => setCityFilter(e.target.value)}>
           <option value="">All Cities</option>
@@ -87,7 +87,14 @@ export default function AgentsPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
-          {agencies.map((a) => (
+          {agencies.length === 0 ? (
+            <Card className="sm:col-span-2">
+              <CardContent className="py-10 text-center text-sm text-slate-500">
+                No agencies registered yet. Register an agency owner account to appear in the directory.
+              </CardContent>
+            </Card>
+          ) : (
+            agencies.map((a) => (
             <Card key={a.id}>
               <CardHeader>
                 <div className="flex items-center justify-between">
@@ -111,7 +118,8 @@ export default function AgentsPage() {
                 {a.fbrNtn && <p className="font-mono text-[11px]">FBR Ref: {a.fbrNtn}</p>}
               </CardContent>
             </Card>
-          ))}
+            ))
+          )}
         </div>
 
         <Card className="h-fit">

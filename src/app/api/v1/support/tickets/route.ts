@@ -5,6 +5,9 @@ import { can } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { createSupportTicket, CreateTicketSchema, updateSupportTicket } from "@/modules/support/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAuth();

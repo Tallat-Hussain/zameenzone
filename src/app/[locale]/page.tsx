@@ -40,9 +40,20 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       take: 6,
     }),
     db.listing.count({
-      where: { status: "PUBLISHED", deletedAt: null, property: { city: "Sahiwal" } },
+      where: {
+        status: "PUBLISHED",
+        deletedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        property: { city: "Sahiwal" },
+      },
     }),
-    db.listing.count({ where: { status: "PUBLISHED", deletedAt: null } }),
+    db.listing.count({
+      where: {
+        status: "PUBLISHED",
+        deletedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+    }),
     db.developerProject.count({ where: { status: "ACTIVE" } }),
     db.society.count(),
   ]);
@@ -53,9 +64,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     { href: `${prefix}/buy`, title: "Buy Property", desc: "Houses, flats & plots across Pakistan", icon: Home },
     { href: `${prefix}/rent`, title: "Rent & Lease", desc: "Verified residential & commercial rentals", icon: KeyRound },
     { href: `${prefix}/projects`, title: "New Projects", desc: `${projectsCount} active developer projects`, icon: Building },
-    { href: `${prefix}/plot-finder`, title: "GIS Plot Finder", desc: `${societiesCount} mapped demo societies`, icon: MapPinned },
+    { href: `${prefix}/plot-finder`, title: "GIS Plot Finder", desc: `${societiesCount} mapped housing societies`, icon: MapPinned },
     { href: `${prefix}/tools`, title: "Calculators", desc: "Marla converter, mortgage & taxes", icon: Calculator },
-    { href: `${prefix}/portal/verifier`, title: "Verification", desc: "7-level scoped trust workflow", icon: ShieldCheck },
+    { href: `${prefix}/tools/valuation`, title: "AI Valuation", desc: "Comparable-based asking estimate", icon: ShieldCheck },
     { href: `${prefix}/invest`, title: "Market Index", desc: "City price indices & AI AVM", icon: TrendingUp },
     { href: `${prefix}/listings/new`, title: "Post Listing", desc: "List property with draft & review", icon: PlusCircle },
   ];
@@ -116,7 +127,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               {t("sahiwalSpotlight")} — {sahiwalCount} Active Listings
             </h2>
             <p className="mt-1 text-sm text-slate-700">
-              Explore Farid Town, Sahiwal Green Enclave (Demo), Chenab Model City (Demo), and Canal View with Plot Finder boundaries.
+              Explore residential, commercial, and mapped society plots in Sahiwal with Plot Finder boundaries.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -144,11 +155,26 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             {t("viewAll")}
           </Link>
         </div>
-        <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {featuredListings.map((listing) => (
-            <ListingCard key={listing.id} listing={listing} />
-          ))}
-        </div>
+        {featuredListings.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+            <p className="text-sm font-semibold text-slate-800">No published listings yet</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Properties submitted and approved through moderation will appear here.
+            </p>
+            <Link
+              href={`${prefix}/listings/new`}
+              className="mt-4 inline-block rounded-lg bg-[#0B4F3E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#083B2E]"
+            >
+              Post a Listing
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {featuredListings.map((listing) => (
+              <ListingCard key={listing.id} listing={listing} />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

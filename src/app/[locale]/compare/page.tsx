@@ -20,16 +20,17 @@ export default async function ComparePage({
     .filter(Boolean)
     .slice(0, 3);
 
-  const rows = idList.length
-    ? await db.listing.findMany({
-        where: { id: { in: idList }, status: "PUBLISHED" },
-        include: { property: true, media: { take: 1 }, verifications: { where: { status: "APPROVED_BADGE" } } },
-      })
-    : await db.listing.findMany({
-        where: { status: "PUBLISHED" },
-        include: { property: true, media: { take: 1 }, verifications: { where: { status: "APPROVED_BADGE" } } },
-        take: 3,
-      });
+  const rows =
+    idList.length > 0
+      ? await db.listing.findMany({
+          where: { id: { in: idList }, status: "PUBLISHED", deletedAt: null },
+          include: {
+            property: true,
+            media: { take: 1 },
+            verifications: { where: { status: "APPROVED_BADGE" } },
+          },
+        })
+      : [];
 
   const items = rows.map(toListingApiDto);
 
@@ -47,7 +48,10 @@ export default async function ComparePage({
 
       {items.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-600">
-          Select up to 3 listings from Buy or Rent search to compare them side by side.
+          <p className="font-semibold text-slate-800">No properties selected for comparison</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Select up to 3 listings from Buy or Rent search to compare them side by side.
+          </p>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">

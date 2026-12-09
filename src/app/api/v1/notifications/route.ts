@@ -3,6 +3,9 @@ import { ok, handleApiError } from "@/lib/api-response";
 import { requireAuth } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAuth();

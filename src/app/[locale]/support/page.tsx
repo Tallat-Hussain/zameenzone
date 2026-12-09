@@ -26,6 +26,13 @@ export default function SupportPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   async function load() {
+    const sessRes = await fetch("/api/v1/auth/session");
+    if (!sessRes.ok) return;
+    const sess = await sessRes.json();
+    if (!sess.data?.authenticated) {
+      setTickets([]);
+      return;
+    }
     const res = await fetch("/api/v1/support/tickets");
     if (res.ok) {
       const json = await res.json();

@@ -2,6 +2,9 @@ import { NextRequest } from "next/server";
 import { ok, handleApiError, AppError } from "@/lib/api-response";
 import { db } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> },

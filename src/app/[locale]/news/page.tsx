@@ -20,21 +20,29 @@ export default async function NewsPage() {
       </p>
 
       <div className="mt-6 space-y-4">
-        {articles.map((a) => (
-          <Card key={a.id}>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Badge variant="emerald">{a.type.replace(/_/g, " ")}</Badge>
-                <span className="text-xs text-slate-500">{a.updatedAt.toDateString()}</span>
-              </div>
-              <CardTitle className="mt-1 text-lg">{a.title}</CardTitle>
-              {a.titleUr && <p className="text-sm text-slate-600" dir="rtl">{a.titleUr}</p>}
-            </CardHeader>
-            <CardContent className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-              {a.body}
+        {articles.length === 0 ? (
+          <Card>
+            <CardContent className="py-12 text-center text-sm text-slate-500">
+              No published news or area guides yet.
             </CardContent>
           </Card>
-        ))}
+        ) : (
+          articles.map((a) => (
+            <Card key={a.id}>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <Badge variant="emerald">{a.type.replace(/_/g, " ")}</Badge>
+                  <span className="text-xs text-slate-500">{a.updatedAt.toDateString()}</span>
+                </div>
+                <CardTitle className="mt-1 text-lg">{a.title}</CardTitle>
+                {a.titleUr && <p className="text-sm text-slate-600" dir="rtl">{a.titleUr}</p>}
+              </CardHeader>
+              <CardContent className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                {a.body}
+              </CardContent>
+            </Card>
+          ))
+        )}
       </div>
     </div>
   );

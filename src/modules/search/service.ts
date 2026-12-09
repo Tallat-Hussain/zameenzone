@@ -48,11 +48,13 @@ export async function getSimilarListings(listingId: string, limit = 4) {
   });
   if (!source) return [];
 
+  const now = new Date();
   const rows = await db.listing.findMany({
     where: {
       id: { not: source.id },
       status: "PUBLISHED",
       deletedAt: null,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       purpose: source.purpose,
       property: {
         city: source.property.city,

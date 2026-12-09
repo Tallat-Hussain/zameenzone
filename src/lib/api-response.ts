@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { logError } from "./logger";
 
 export class AppError extends Error {
   readonly code: string;
@@ -50,6 +51,6 @@ export function handleApiError(err: unknown) {
       err.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     );
   }
-  console.error("[API_ERROR]", err instanceof Error ? err.message : "Unknown error");
+  logError("API_UNHANDLED_ERROR", err);
   return fail("INTERNAL_ERROR", "An unexpected error occurred", 500);
 }

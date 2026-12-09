@@ -6,6 +6,62 @@ import { AuthContextUser, can } from "@/lib/authz";
 import { toListingApiDto } from "@/modules/listings/service";
 import { writeAuditLog } from "@/lib/audit";
 
+export const CreateSocietySchema = z.object({
+  name: z.string().trim().min(3).max(140),
+  city: z.string().trim().min(2).max(80),
+  province: z.string().trim().min(2).max(80).default("Punjab"),
+  authorityName: z.string().trim().max(120).optional(),
+  nocStatus: z.enum(["APPROVED", "UNDER_PROCESS", "PROPOSED"]).default("PROPOSED"),
+  nocReference: z.string().trim().max(120).optional(),
+  description: z.string().trim().max(2000).optional(),
+  latitude: z.number().min(23).max(37.5).default(30.6682),
+  longitude: z.number().min(60.5).max(78).default(73.1114),
+  organizationId: z.string().optional(),
+});
+
+export async function createSociety(user: AuthContextUser, input: z.infer<typeof CreateSocietySchema>) {
+  if (!can(user, "society:manage", { organizationId: input.organizationId })) {
+    throw new AppError("FORBIDDEN", "Not authorized to create or manage societies", 403);
+  }
+
+  const slug = `${input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString(36)}`;
+  const created = await db.society.create({
+    data: {
+      name: input.name,
+      slug,
+      city: input.city,
+      province: input.province,
+      authorityName: input.authorityName ?? null,
+      nocStatus: input.nocStatus,
+      nocReference: input.nocReference ?? null,
+      description: input.description ?? null,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      organizationId: input.organizationId ?? null,
+      gisSource: "Society Representative Submission",
+      phases: {
+        create: {
+          name: "Phase 1",
+          slug: "phase-1",
+          blocks: {
+            create: { name: "Block A", slug: "block-a" },
+          },
+        },
+      },
+    },
+    include: { phases: { include: { blocks: true } } },
+  });
+
+  await writeAuditLog({
+    actorId: user.id,
+    action: "SOCIETY_CREATED",
+    resourceType: "Society",
+    resourceId: created.id,
+    payload: { name: created.name, city: created.city },
+  });
+  return created;
+}
+
 export const ImportGisSchema = z.object({
   societyId: z.string().min(1),
   format: z.enum(["GEOJSON", "KML"]),
@@ -26,6 +82,44 @@ export async function spatialSearchListings(params: {
   const geo = getAdapters().geoRepository;
   const now = new Date();
 
+  // Compute SQL bounding-box prefilter for radius or polygon queries (works across all Postgres providers)
+  let bboxFilter: {
+    latitude: { gte: number; lte: number };
+    longitude: { gte: number; lte: number };
+  } | null = null;
+
+  if (params.lat !== undefined && params.lng !== undefined && params.radiusKm !== undefined) {
+    const latDelta = params.radiusKm / 110.574;
+    const lngDelta = params.radiusKm / (111.32 * Math.max(0.1, Math.cos((params.lat * Math.PI) / 180)));
+    bboxFilter = {
+      latitude: { gte: params.lat - latDelta, lte: params.lat + latDelta },
+      longitude: { gte: params.lng - lngDelta, lte: params.lng + lngDelta },
+    };
+  } else if (params.polygonGeoJson) {
+    try {
+      const parsed = JSON.parse(params.polygonGeoJson);
+      const geom = parsed.type === "Feature" ? parsed.geometry : parsed;
+      const ring: number[][] =
+        geom.type === "Polygon"
+          ? geom.coordinates?.[0] ?? []
+          : geom.type === "MultiPolygon"
+            ? geom.coordinates?.[0]?.[0] ?? []
+            : [];
+      if (ring.length > 0) {
+        const lngs = ring.map((c) => Number(c[0])).filter(Number.isFinite);
+        const lats = ring.map((c) => Number(c[1])).filter(Number.isFinite);
+        if (lngs.length > 0 && lats.length > 0) {
+          bboxFilter = {
+            latitude: { gte: Math.min(...lats), lte: Math.max(...lats) },
+            longitude: { gte: Math.min(...lngs), lte: Math.max(...lngs) },
+          };
+        }
+      }
+    } catch {
+      // Invalid GeoJSON handled below
+    }
+  }
+
   const candidates = await db.listing.findMany({
     where: {
       status: "PUBLISHED",
@@ -33,9 +127,10 @@ export async function spatialSearchListings(params: {
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       ...(params.purpose ? { purpose: params.purpose } : {}),
       property: {
-        latitude: { not: null },
-        longitude: { not: null },
-        ...(params.city ? { city: { contains: params.city } } : {}),
+        deletedAt: null,
+        latitude: bboxFilter ? bboxFilter.latitude : { not: null },
+        longitude: bboxFilter ? bboxFilter.longitude : { not: null },
+        ...(params.city ? { city: { contains: params.city, mode: "insensitive" } } : {}),
       },
     },
     include: {
@@ -43,7 +138,7 @@ export async function spatialSearchListings(params: {
       media: { take: 1 },
       verifications: { where: { status: "APPROVED_BADGE" } },
     },
-    take: 300,
+    take: 500,
   });
 
   const filtered = candidates.filter((c) => {

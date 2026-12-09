@@ -4,6 +4,9 @@ import { requireAuth } from "@/lib/api-auth";
 import { ModerateListingSchema } from "@/modules/listings/validators";
 import { moderateListing } from "@/modules/listings/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },

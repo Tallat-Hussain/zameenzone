@@ -4,6 +4,9 @@ import { requireAuth } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { MessageSchema, sendMessage } from "@/modules/engagement/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAuth();

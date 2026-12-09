@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { toggleFavorite } from "@/modules/engagement/service";
 import { toListingApiDto } from "@/modules/listings/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAuth();

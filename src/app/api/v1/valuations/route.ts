@@ -3,6 +3,9 @@ import { ok, handleApiError } from "@/lib/api-response";
 import { getCurrentSessionUser } from "@/lib/api-auth";
 import { runAvmValuation, ValuationRequestSchema } from "@/modules/ai/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
   try {
     const session = await getCurrentSessionUser();

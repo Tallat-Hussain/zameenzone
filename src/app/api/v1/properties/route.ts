@@ -23,6 +23,9 @@ const CreatePropertySchema = z.object({
   bathrooms: z.number().int().min(0).default(0),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   try {
     const city = request.nextUrl.searchParams.get("city") ?? undefined;

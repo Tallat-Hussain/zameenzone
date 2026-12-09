@@ -99,6 +99,40 @@ export class Money {
   }
 }
 
+/**
+ * Parses numeric PKR strings as well as Pakistani lakh/crore/thousand suffixes
+ * (e.g. "2.5 crore", "45 lakh", "85k", "1.2 cr", "50,00,000").
+ */
+export function parsePakistaniPriceInput(raw: string | number | null | undefined): number | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : undefined;
+  }
+  const clean = raw.trim().toLowerCase().replace(/,/g, "").replace(/\b(pkr|rs\.?|rupees)\b/g, "").trim();
+  if (!clean) return undefined;
+
+  const match = clean.match(/^(\d+(?:\.\d+)?)\s*(crore|karor|cr|کروڑ|lakh|lac|lk|لاکھ|k|thousand|m|million)?$/i);
+  if (!match) return undefined;
+
+  const num = Number(match[1]);
+  if (!Number.isFinite(num) || num < 0) return undefined;
+
+  const unit = (match[2] ?? "").toLowerCase();
+  if (unit === "crore" || unit === "karor" || unit === "cr" || unit === "کروڑ") {
+    return Math.round(num * 10_000_000);
+  }
+  if (unit === "lakh" || unit === "lac" || unit === "lk" || unit === "لاکھ") {
+    return Math.round(num * 100_000);
+  }
+  if (unit === "m" || unit === "million") {
+    return Math.round(num * 1_000_000);
+  }
+  if (unit === "k" || unit === "thousand") {
+    return Math.round(num * 1_000);
+  }
+  return Math.round(num);
+}
+
 export function formatPaisaPakistani(
   paisa: bigint | number | string,
   locale: "en" | "ur" = "en",

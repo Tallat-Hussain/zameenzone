@@ -13,7 +13,7 @@ export function HeroSearchBar() {
   const router = useRouter();
 
   const [tab, setTab] = useState<"BUY" | "RENT" | "PROJECTS">("BUY");
-  const [city, setCity] = useState("Sahiwal");
+  const [city, setCity] = useState("");
   const [subType, setSubType] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [nlQuery, setNlQuery] = useState("");
@@ -27,12 +27,13 @@ export function HeroSearchBar() {
 
     const params = new URLSearchParams();
     if (nlQuery.trim()) params.set("q", nlQuery.trim());
-    if (city && !nlQuery.trim()) params.set("city", city);
+    if (city) params.set("city", city);
     if (subType) params.set("subType", subType);
     if (maxPrice) params.set("maxPrice", maxPrice);
 
     const route = tab === "RENT" ? "rent" : "buy";
-    router.push(`/${locale}/${route}?${params.toString()}`);
+    const qs = params.toString();
+    router.push(`/${locale}/${route}${qs ? `?${qs}` : ""}`);
   }
 
   return (

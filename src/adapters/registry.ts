@@ -9,13 +9,14 @@ import {
   SmsSender,
   VirusScanner,
 } from "./interfaces";
+import { ProductionEmailSender } from "./email/provider-email-sender";
+import { ProductionSmsSender } from "./sms/provider-sms-sender";
 import { HybridAiProvider } from "./local/ai-provider";
-import { LocalDiskFileStorage } from "./local/file-storage";
+import { CloudFileStorage } from "./storage/cloud-file-storage";
 import { TurfGeoRepository } from "./local/geo-repository";
 import { SandboxIdentityVerifier } from "./local/identity-verifier";
-import { LocalOutboxEmailSender, LocalOutboxSmsSender } from "./local/outbox";
 import { SandboxPaymentGateway } from "./local/payment-gateway";
-import { LocalSqlSearchEngine } from "./local/search-engine";
+import { PostgresSearchEngine } from "./postgres/search-engine";
 import { LocalVirusScanner } from "./local/virus-scanner";
 
 export interface AdapterRegistry {
@@ -39,11 +40,11 @@ let singleton: AdapterRegistry | null = null;
 export function getAdapters(): AdapterRegistry {
   if (!singleton) {
     singleton = {
-      emailSender: new LocalOutboxEmailSender(),
-      smsSender: new LocalOutboxSmsSender(),
+      emailSender: new ProductionEmailSender(),
+      smsSender: new ProductionSmsSender(),
       paymentGateway: new SandboxPaymentGateway(),
-      fileStorage: new LocalDiskFileStorage(),
-      searchEngine: new LocalSqlSearchEngine(),
+      fileStorage: new CloudFileStorage(),
+      searchEngine: new PostgresSearchEngine(),
       geoRepository: new TurfGeoRepository(),
       aiProvider: new HybridAiProvider(),
       identityVerifier: new SandboxIdentityVerifier(),

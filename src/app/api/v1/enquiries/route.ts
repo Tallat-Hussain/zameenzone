@@ -4,6 +4,9 @@ import { getCurrentSessionUser, requireAuth } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { createEnquiry, EnquirySchema } from "@/modules/engagement/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAuth();

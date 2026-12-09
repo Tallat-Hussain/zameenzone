@@ -44,6 +44,13 @@ export interface StoredFile {
   mimeType: string;
 }
 
+export interface PresignedUploadResult {
+  mode: "s3-presigned" | "server-upload";
+  storageKey: string;
+  uploadUrl: string;
+  headers?: Record<string, string>;
+}
+
 export interface FileStorage {
   save(params: {
     folder: "public" | "private";
@@ -53,6 +60,12 @@ export interface FileStorage {
   }): Promise<StoredFile>;
   read(storageKey: string): Promise<Buffer>;
   delete(storageKey: string): Promise<void>;
+  createPresignedUpload?(params: {
+    folder: "public" | "private";
+    filename: string;
+    mimeType: string;
+  }): Promise<PresignedUploadResult>;
+  getSignedDownloadUrl?(storageKey: string, ttlSeconds?: number): Promise<string | null>;
 }
 
 export interface SearchQueryInput {
@@ -71,11 +84,18 @@ export interface SearchQueryInput {
   maxAreaSqFt?: number;
   bedrooms?: number;
   bathrooms?: number;
+  furnished?: boolean;
   condition?: string;
   verifiedOnly?: boolean;
+  postedWithinDays?: number;
   sellerType?: "OWNER" | "AGENT";
   amenities?: string[];
-  sort?: "relevance" | "price_asc" | "price_desc" | "newest";
+  amenitiesMode?: "AND" | "OR";
+  bounds?: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  sort?: "relevance" | "price_asc" | "price_desc" | "newest" | "area_asc" | "area_desc";
   page: number;
   pageSize: number;
 }

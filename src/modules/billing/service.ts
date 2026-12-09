@@ -66,11 +66,18 @@ export async function initiateCheckout(user: AuthContextUser, input: z.infer<typ
   }
 
   let discountPaisa = 0n;
+  let couponIdToRedeem: { id: string; maxUses: number } | null = null;
   if (input.couponCode) {
+    const now = new Date();
     const coupon = await db.coupon.findUnique({ where: { code: input.couponCode.toUpperCase() } });
-    if (coupon && coupon.active && coupon.usedCount < coupon.maxUses) {
+    if (
+      coupon &&
+      coupon.active &&
+      (!coupon.expiresAt || coupon.expiresAt > now) &&
+      coupon.usedCount < coupon.maxUses
+    ) {
       discountPaisa = Money.fromPaisa(subtotalPaisa).multiplyPercent(coupon.discountPct).paisa;
-      await db.coupon.update({ where: { id: coupon.id }, data: { usedCount: { increment: 1 } } });
+      couponIdToRedeem = { id: coupon.id, maxUses: coupon.maxUses };
     }
   }
 
@@ -93,6 +100,15 @@ export async function initiateCheckout(user: AuthContextUser, input: z.infer<typ
   };
 
   const { invoice, payment } = await db.$transaction(async (tx) => {
+    if (couponIdToRedeem) {
+      const redeemed = await tx.coupon.updateMany({
+        where: { id: couponIdToRedeem.id, active: true, usedCount: { lt: couponIdToRedeem.maxUses } },
+        data: { usedCount: { increment: 1 } },
+      });
+      if (redeemed.count === 0) {
+        throw new AppError("COUPON_UNAVAILABLE", "Coupon is no longer available", 409);
+      }
+    }
     const inv = await tx.invoice.create({
       data: {
         invoiceNumber,
@@ -162,6 +178,7 @@ export async function processPaymentWebhook(rawBody: string, signature: string) 
   const payload = WebhookCallbackSchema.parse(JSON.parse(rawBody));
 
   const txResult = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${payload.paymentId} FOR UPDATE`;
     const payment = await tx.payment.findUnique({
       where: { id: payload.paymentId },
       include: { invoice: true },
@@ -359,6 +376,14 @@ export async function requestOrApproveRefund(
   }
 
   const refundResult = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${payment.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "ApprovalRequest" WHERE id = ${approval.id} FOR UPDATE`;
+
+    const freshApproval = await tx.approvalRequest.findUnique({ where: { id: approval.id } });
+    if (!freshApproval || freshApproval.status !== "PENDING") {
+      throw new AppError("CONFLICT", "Approval request has already been resolved", 409);
+    }
+
     const freshPayment = await tx.payment.findUnique({ where: { id: payment.id } });
     if (!freshPayment) throw new AppError("NOT_FOUND", "Payment not found", 404);
     const freshRemaining = freshPayment.capturedPaisa - freshPayment.refundedPaisa;

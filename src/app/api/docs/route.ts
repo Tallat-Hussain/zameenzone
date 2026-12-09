@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildOpenApiSpec } from "@/lib/openapi";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(request: NextRequest) {
   const format = request.nextUrl.searchParams.get("format");
   const accept = request.headers.get("accept") ?? "";

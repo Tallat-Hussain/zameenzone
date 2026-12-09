@@ -25,7 +25,7 @@ export const SubmitVerificationSchema = z.object({
   ]),
   idNumber: z.string().trim().optional(),
   notes: z.string().trim().max(1000).optional(),
-  storageKey: z.string().default("private/demo-evidence.pdf"),
+  storageKey: z.string().default("pending-review/evidence.pdf"),
   mimeType: z.string().default("application/pdf"),
 });
 
@@ -101,7 +101,7 @@ export async function submitVerificationCase(
             docType: input.docType,
             storageKey: input.storageKey,
             mimeType: input.mimeType,
-            ocrSummary: `OCR Demo Extraction: ${input.docType} submitted by ${user.email}`,
+            ocrSummary: `Document Metadata: ${input.docType} submitted by ${user.email}`,
           },
         },
       },

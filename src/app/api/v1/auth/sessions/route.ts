@@ -4,6 +4,9 @@ import { requireAuth } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { writeAuditLog } from "@/lib/audit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user, sessionId } = await requireAuth();

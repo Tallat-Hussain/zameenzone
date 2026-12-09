@@ -21,7 +21,7 @@ export default async function SocietiesPage({ params }: { params: Promise<{ loca
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">Housing Societies Directory</h1>
           <p className="text-sm text-slate-600">
-            Fictional demonstration housing societies with NOC status, development progress, transfer procedures, and GIS plot grids.
+            Housing societies registered via the Society Portal with NOC status, development progress, transfer procedures, and GIS plot layers.
           </p>
         </div>
         <Link
@@ -32,8 +32,18 @@ export default async function SocietiesPage({ params }: { params: Promise<{ loca
         </Link>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2">
-        {societies.map((s) => (
+      {societies.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <p className="text-sm font-semibold text-slate-800">No housing societies mapped yet</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Society representatives can register societies and import GeoJSON/KML plot layers in the Society Portal.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2">
+          {societies.map((s) => (
           <Card key={s.id}>
             <CardHeader>
               <div className="flex flex-wrap items-center gap-2">
@@ -65,7 +75,8 @@ export default async function SocietiesPage({ params }: { params: Promise<{ loca
             </CardContent>
           </Card>
         ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

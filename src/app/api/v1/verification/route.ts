@@ -9,6 +9,9 @@ import {
   SubmitVerificationSchema,
 } from "@/modules/verification/service";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const { user } = await requireAuth();

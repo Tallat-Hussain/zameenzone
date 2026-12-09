@@ -16,6 +16,9 @@ const WantedSchema = z.object({
   notes: z.string().min(5).max(1000),
 });
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     const ads = await db.wantedAd.findMany({
