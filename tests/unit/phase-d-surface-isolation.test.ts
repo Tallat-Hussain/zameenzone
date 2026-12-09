@@ -168,55 +168,69 @@ describe("Phase D: Surface Separation, Session Isolation, CSRF, Step-Up MFA & SR
   });
 
   it("supports admin staff invitation with dual approval and forced MFA enrollment on first login", async () => {
-    const admin1 = await createTestUser({ role: "ADMIN", mfaEnabled: true });
-    const admin2 = await createTestUser({ role: "ADMIN", mfaEnabled: true });
+    const origEmailProvider = process.env.EMAIL_PROVIDER;
+    const origResend = process.env.RESEND_API_KEY;
+    const origSmtp = process.env.SMTP_HOST;
+    process.env.EMAIL_PROVIDER = "";
+    process.env.RESEND_API_KEY = "";
+    process.env.SMTP_HOST = "";
+    resetEnvCacheForTest();
+    try {
+      const admin1 = await createTestUser({ role: "ADMIN", mfaEnabled: true });
+      const admin2 = await createTestUser({ role: "ADMIN", mfaEnabled: true });
 
-    const inviteEmail = `newverifier-${Date.now()}@zameenzone.local`;
-    const req1 = await inviteStaffMember(admin1.authUser, {
-      email: inviteEmail,
-      fullName: "Invited Verifier",
-      role: "VERIFIER",
-    });
-    expect(req1.status).toBe("PENDING_DUAL_APPROVAL");
+      const inviteEmail = `newverifier-${Date.now()}@zameenzone.local`;
+      const req1 = await inviteStaffMember(admin1.authUser, {
+        email: inviteEmail,
+        fullName: "Invited Verifier",
+        role: "VERIFIER",
+      });
+      expect(req1.status).toBe("PENDING_DUAL_APPROVAL");
 
-    // Self-approval rejected
-    await expect(
-      resolveApprovalRequest(admin1.authUser, (req1 as { approvalRequestId: string }).approvalRequestId, "APPROVE"),
-    ).rejects.toThrow(/second authorized officer/i);
+      // Self-approval rejected
+      await expect(
+        resolveApprovalRequest(admin1.authUser, (req1 as { approvalRequestId: string }).approvalRequestId, "APPROVE"),
+      ).rejects.toThrow(/second authorized officer/i);
 
-    // Second admin approves -> creates user + setup token + invitation email
-    const approved = await resolveApprovalRequest(
-      admin2.authUser,
-      (req1 as { approvalRequestId: string }).approvalRequestId,
-      "APPROVE",
-    );
-    expect(approved.status).toBe("INVITED");
-    expect((approved as { approvalStatus?: string }).approvalStatus).toBe("APPROVED");
+      // Second admin approves -> creates user + setup token + invitation email
+      const approved = await resolveApprovalRequest(
+        admin2.authUser,
+        (req1 as { approvalRequestId: string }).approvalRequestId,
+        "APPROVE",
+      );
+      expect(approved.status).toBe("INVITED");
+      expect((approved as { approvalStatus?: string }).approvalStatus).toBe("APPROVED");
 
-    const outboxMsg = await db.outboxMessage.findFirst({
-      where: { recipient: inviteEmail },
-      orderBy: { createdAt: "desc" },
-    });
-    expect(outboxMsg).not.toBeNull();
-    const tokenMatch = outboxMsg!.body.match(/token=([a-f0-9]+)/i);
-    expect(tokenMatch).not.toBeNull();
+      const outboxMsg = await db.outboxMessage.findFirst({
+        where: { recipient: inviteEmail },
+        orderBy: { createdAt: "desc" },
+      });
+      expect(outboxMsg).not.toBeNull();
+      const tokenMatch = outboxMsg!.body.match(/token=([a-f0-9]+)/i);
+      expect(tokenMatch).not.toBeNull();
 
-    const setRes = await setPasswordFromToken(
-      { token: decodeURIComponent(tokenMatch![1]!), newPassword: "VerifierPass123!" },
-      "127.0.0.1",
-    );
-    expect(setRes.mustEnrollMfa).toBe(true);
+      const setRes = await setPasswordFromToken(
+        { token: decodeURIComponent(tokenMatch![1]!), newPassword: "VerifierPass123!" },
+        "127.0.0.1",
+      );
+      expect(setRes.mustEnrollMfa).toBe(true);
 
-    // First login on admin surface triggers MFA enrollment required
-    const login1 = await loginUser(
-      { identifier: inviteEmail, password: "VerifierPass123!" },
-      { ipAddress: "127.0.0.1", userAgent: "vitest", surface: "admin" },
-    );
-    expect(login1.mfaEnrollmentRequired).toBe(true);
+      // First login on admin surface triggers MFA enrollment required
+      const login1 = await loginUser(
+        { identifier: inviteEmail, password: "VerifierPass123!" },
+        { ipAddress: "127.0.0.1", userAgent: "vitest", surface: "admin" },
+      );
+      expect(login1.mfaEnrollmentRequired).toBe(true);
 
-    const init = await setupOrToggleMfa(login1.user.id, "INIT_SETUP", undefined, login1.sessionId);
-    const code = authenticator.generate(init.secret!);
-    const conf = await setupOrToggleMfa(login1.user.id, "CONFIRM_ENABLE", code, login1.sessionId);
-    expect(conf.mfaEnabled).toBe(true);
+      const init = await setupOrToggleMfa(login1.user.id, "INIT_SETUP", undefined, login1.sessionId);
+      const code = authenticator.generate(init.secret!);
+      const conf = await setupOrToggleMfa(login1.user.id, "CONFIRM_ENABLE", code, login1.sessionId);
+      expect(conf.mfaEnabled).toBe(true);
+    } finally {
+      process.env.EMAIL_PROVIDER = origEmailProvider;
+      process.env.RESEND_API_KEY = origResend;
+      process.env.SMTP_HOST = origSmtp;
+      resetEnvCacheForTest();
+    }
   });
 });

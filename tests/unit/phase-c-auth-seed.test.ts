@@ -14,6 +14,7 @@ import { NextRequest } from "next/server";
 describe("Phase C: Production Email Fail-Closed, Outbox 404, Real Analytics & Bootstrap Onboarding", () => {
   const origNodeEnv = process.env.NODE_ENV;
   const origOutbox = process.env.ENABLE_DEV_OUTBOX;
+  const origEmailProvider = process.env.EMAIL_PROVIDER;
   const origResend = process.env.RESEND_API_KEY;
   const origSmtp = process.env.SMTP_HOST;
 
@@ -24,6 +25,7 @@ describe("Phase C: Production Email Fail-Closed, Outbox 404, Real Analytics & Bo
   afterEach(() => {
     (process.env as Record<string, string | undefined>).NODE_ENV = origNodeEnv;
     process.env.ENABLE_DEV_OUTBOX = origOutbox;
+    process.env.EMAIL_PROVIDER = origEmailProvider;
     process.env.RESEND_API_KEY = origResend;
     process.env.SMTP_HOST = origSmtp;
     resetEnvCacheForTest();
@@ -32,6 +34,7 @@ describe("Phase C: Production Email Fail-Closed, Outbox 404, Real Analytics & Bo
   it("fails closed in production when no email provider is configured", async () => {
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
     process.env.ENABLE_DEV_OUTBOX = "false";
+    process.env.EMAIL_PROVIDER = "";
     process.env.RESEND_API_KEY = "";
     process.env.SMTP_HOST = "";
     resetEnvCacheForTest();
