@@ -363,9 +363,18 @@ export function SearchResultsView({ defaultPurpose }: { defaultPurpose: "SALE" |
               <option value="Rawalpindi">Rawalpindi</option>
               <option value="Multan">Multan</option>
               <option value="Faisalabad">Faisalabad</option>
+              <option value="Gujranwala">Gujranwala</option>
+              <option value="Sialkot">Sialkot</option>
+              <option value="Bahawalpur">Bahawalpur</option>
               <option value="Karachi">Karachi</option>
+              <option value="Hyderabad">Hyderabad</option>
+              <option value="Sukkur">Sukkur</option>
               <option value="Peshawar">Peshawar</option>
+              <option value="Abbottabad">Abbottabad</option>
               <option value="Quetta">Quetta</option>
+              <option value="Gwadar">Gwadar</option>
+              <option value="Gilgit">Gilgit</option>
+              <option value="Muzaffarabad">Muzaffarabad</option>
             </Select>
           </div>
 

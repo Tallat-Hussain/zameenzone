@@ -83,6 +83,10 @@ describe("Phase D: Surface Separation, Session Isolation, CSRF, Step-Up MFA & SR
       expect(res.status, `Expected 404 on admin surface for ${p}`).toBe(404);
     }
 
+    const rootRedirect = middleware(new NextRequest("http://localhost:3001/"));
+    expect(rootRedirect.status).toBe(307);
+    expect(rootRedirect.headers.get("location")).toContain("/en/admin/login");
+
     const csrfMissing = middleware(
       new NextRequest("http://localhost:3001/api/admin/v1/config", { method: "POST" }),
     );

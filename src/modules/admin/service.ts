@@ -8,7 +8,7 @@ import { Money } from "@/lib/money";
 import { generateOpaqueToken, sha256Hex } from "@/lib/crypto";
 import { hashPassword } from "@/modules/auth/service";
 import { getAdapters } from "@/adapters/registry";
-import { getEnv } from "@/lib/env";
+import { getEnv, resolveEmailProviderConfig } from "@/lib/env";
 
 export const GrantRoleSchema = z.object({
   targetUserId: z.string().min(1),
@@ -240,12 +240,22 @@ async function dispatchStaffInvitation(params: {
   const adminBaseUrl = (env.ADMIN_APP_URL || env.NEXT_PUBLIC_APP_URL).replace(/\/+$/, "");
   const setupUrl = `${adminBaseUrl}/en/set-password?token=${encodeURIComponent(setupToken)}`;
 
-  await getAdapters().emailSender.send({
-    to: params.email,
-    subject: `ZAMEENZONE Staff Invitation (${params.role})`,
-    text: `Hello ${params.fullName},\n\nYou have been invited to ZAMEENZONE with role ${params.role}.\nSet your password and enroll mandatory TOTP MFA using this link:\n${setupUrl}\n`,
-    meta: { purpose: "STAFF_INVITE", role: params.role },
-  });
+  try {
+    await getAdapters().emailSender.send({
+      to: params.email,
+      subject: `ZAMEENZONE Staff Invitation (${params.role})`,
+      text: `Hello ${params.fullName},\n\nYou have been invited to ZAMEENZONE with role ${params.role}.\nSet your password and enroll mandatory TOTP MFA using this link:\n${setupUrl}\n`,
+      meta: { purpose: "STAFF_INVITE", role: params.role },
+    });
+  } catch (err) {
+    await db
+      .$transaction(async (tx) => {
+        await tx.staffInvitation.delete({ where: { id: created.invitation.id } });
+        await tx.user.delete({ where: { id: created.user.id } });
+      })
+      .catch(() => {});
+    throw err;
+  }
 
   await writeAuditLog({
     actorId: params.actorId,
@@ -588,22 +598,53 @@ export async function getAdminHealth(actor: AuthContextUser) {
   await db.$queryRaw`SELECT 1`;
   const dbLatencyMs = Date.now() - start;
   const env = getEnv();
-  const [auditChain, lastJob] = await Promise.all([
+  const emailCfg = resolveEmailProviderConfig(env);
+  const [auditChain, lastJob, locCount, taxCount, planCount, flagCount] = await Promise.all([
     verifyAuditChain(),
     db.jobRun.findFirst({ orderBy: { ranAt: "desc" } }),
+    db.locationNode.count(),
+    db.propertyTaxonomy.count(),
+    db.packagePlan.count(),
+    db.featureFlag.count(),
   ]);
+
+  let migrationsApplied = false;
+  let pendingMigrations = 0;
+  try {
+    const applied = await db.$queryRaw<Array<{ migration_name: string; finished_at: Date | null }>>`
+      SELECT migration_name, finished_at FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+    `;
+    migrationsApplied = applied.length > 0;
+    pendingMigrations = Math.max(0, 2 - applied.length);
+  } catch {
+    migrationsApplied = false;
+  }
+
   return {
     status: "ok",
     surface: env.APP_SURFACE,
     nodeEnv: env.NODE_ENV,
+    dbConnected: true,
     dbLatencyMs,
+    migrationsApplied,
+    pendingMigrations,
+    referenceDataReady: locCount >= 15 && taxCount >= 10 && planCount >= 4 && flagCount >= 5,
     auditChain,
     lastJob,
     integrations: {
-      emailConfigured: Boolean(env.RESEND_API_KEY || env.SMTP_HOST),
+      emailConfigured: emailCfg.ok && emailCfg.mode !== "outbox",
+      emailProvider: emailCfg.ok ? emailCfg.mode : "unconfigured",
+      emailWarning:
+        emailCfg.ok && emailCfg.mode === "resend" && emailCfg.isOnboardingSender
+          ? "Using onboarding@resend.dev (only reaches Resend account owner)"
+          : null,
       s3Configured: Boolean(env.S3_BUCKET && env.S3_ACCESS_KEY_ID),
       blobConfigured: Boolean(env.BLOB_READ_WRITE_TOKEN),
       redisConfigured: Boolean(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
+      cronConfigured: Boolean(env.CRON_SECRET && env.CRON_SECRET.length >= 16),
+      secretsConfigured:
+        Boolean(env.APP_SECRET && env.ADMIN_SESSION_SECRET && env.APP_SECRET !== env.ADMIN_SESSION_SECRET) &&
+        /^[0-9a-fA-F]{64}$/.test(env.ENCRYPTION_KEY),
       geminiConfigured: Boolean(env.GEMINI_API_KEY),
     },
   };

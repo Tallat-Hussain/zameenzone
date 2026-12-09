@@ -28,6 +28,11 @@ export const VerifyOtpSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, "OTP must be 6 digits"),
 });
 
+export const ResendOtpSchema = z.object({
+  target: z.string().trim().min(3),
+  purpose: z.enum(["REGISTER_EMAIL", "REGISTER_PHONE", "PASSWORD_RESET", "ACCOUNT_RECOVERY"]).default("REGISTER_EMAIL"),
+});
+
 export const LoginSchema = z.object({
   identifier: z.string().trim().min(3), // email or phone
   password: z.string().min(1),

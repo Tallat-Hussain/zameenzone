@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api-response";
 import { getClientIpAndUa, SESSION_COOKIE_NAME } from "@/lib/api-auth";
-import { assertRateLimit } from "@/lib/rate-limit";
+import { assertRateLimitDistributed } from "@/lib/rate-limit";
 import { LoginSchema } from "@/modules/auth/validators";
 import { loginUser } from "@/modules/auth/service";
 import { getEnv } from "@/lib/env";
@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   try {
     const meta = await getClientIpAndUa();
-    assertRateLimit({ key: `login:${meta.ipAddress}`, limit: 25, windowMs: 60_000 });
+    await assertRateLimitDistributed({ key: `login:${meta.ipAddress}`, limit: 25, windowMs: 60_000 });
     const body = await request.json();
     const input = LoginSchema.parse(body);
     const result = await loginUser(input, meta);

@@ -23,6 +23,7 @@ if (fs.existsSync(envPath)) {
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: /deploy-smoke\.spec\.ts/,
   timeout: 60_000,
   fullyParallel: false,
   retries: 0,

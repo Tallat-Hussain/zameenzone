@@ -346,4 +346,74 @@ test.describe("Phase E: Playwright Crawler & Golden-Path E2E Verification", () =
 
     expect(errors).toEqual([]);
   });
+
+  test("4. Real SMTP Sign-up -> Mailpit OTP email -> Verify OTP -> Login -> Listing Draft -> Search", async ({
+    page,
+  }) => {
+    const mailpitUrl = (process.env.MAILPIT_API_URL || "http://127.0.0.1:8025").replace(/\/+$/, "");
+    const probe = await fetch(`${mailpitUrl}/api/v1/messages?limit=1`).catch(() => null);
+    test.skip(!probe || !probe.ok, "Mailpit API not reachable");
+
+    const signupEmail = `e2e-mailpit-${Date.now()}@zameenzone.local`;
+    const signupPassword = TEST_PASS;
+
+    await page.goto("/en/register", { waitUntil: "networkidle" });
+    await page.fill('input[placeholder="Full Name"]', "Mailpit E2E User");
+    await page.fill('input[placeholder="Email Address"]', signupEmail);
+    await page.fill('input[placeholder*="Password"]', signupPassword);
+    await page.click('button[type="submit"]');
+    await page.waitForURL(/\/en\/verify-otp/, { timeout: 15_000 });
+
+    // Poll Mailpit REST API for the real SMTP message
+    let otpCode = "";
+    const deadline = Date.now() + 20_000;
+    while (Date.now() < deadline && !otpCode) {
+      const listRes = await fetch(`${mailpitUrl}/api/v1/messages?limit=25`);
+      if (listRes.ok) {
+        const listJson = (await listRes.json()) as {
+          messages?: Array<{ ID: string; To?: Array<{ Address: string }> }>;
+        };
+        const match = (listJson.messages ?? []).find((m) =>
+          (m.To ?? []).some((to) => to.Address.toLowerCase() === signupEmail.toLowerCase()),
+        );
+        if (match) {
+          const msgRes = await fetch(`${mailpitUrl}/api/v1/message/${match.ID}`);
+          if (msgRes.ok) {
+            const msgJson = (await msgRes.json()) as { Text?: string; HTML?: string };
+            const body = `${msgJson.Text ?? ""} ${msgJson.HTML ?? ""}`;
+            const codeMatch = body.match(/\b(\d{6})\b/);
+            if (codeMatch?.[1]) otpCode = codeMatch[1];
+          }
+        }
+      }
+      if (!otpCode) await new Promise((r) => setTimeout(r, 400));
+    }
+    expect(otpCode).toMatch(/^\d{6}$/);
+
+    // Track user for afterAll cleanup
+    const createdUser = await prisma.user.findUnique({ where: { email: signupEmail }, select: { id: true } });
+    if (createdUser) createdUserIds.push(createdUser.id);
+
+    // Unverified login must fail loudly
+    const blockedLogin = await page.request.post("/api/v1/auth/login", {
+      data: { identifier: signupEmail, password: signupPassword },
+    });
+    expect(blockedLogin.status()).toBe(403);
+
+    // Verify OTP via UI
+    await page.fill('input[placeholder="6-digit OTP"]', otpCode);
+    await page.click('button:has-text("Verify OTP")');
+    await expect(page.getByText(/Verified!/i)).toBeVisible({ timeout: 10_000 });
+
+    // Login via UI and create a listing draft
+    await loginViaUi(page, signupEmail, signupPassword);
+    await page.goto("/en/listings/new", { waitUntil: "networkidle" });
+    await page.fill('input[placeholder*="10 Marla Residential House"]', `Mailpit Draft ${Date.now()}`);
+    await page.fill(
+      'textarea[placeholder*="Describe construction"]',
+      "Real SMTP OTP verified user creating draft listing.",
+    );
+    await page.click('button:has-text("Save Draft")');
+    await page.waitForURL(/\/en\/listings\/(?!new)[^/?]+/, { timeout: 15_000 });
+  });
 });

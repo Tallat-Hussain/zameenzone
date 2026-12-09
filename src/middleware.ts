@@ -85,7 +85,7 @@ export default function middleware(request: NextRequest) {
       return json404();
     }
     if (pathname === "/") {
-      return NextResponse.redirect(new URL("/en/admin", request.url));
+      return NextResponse.redirect(new URL("/en/admin/login", request.url));
     }
     if (!isAdminApiPath(pathname) && !isAdminUiPath(pathname) && !isSharedAuthPath(pathname)) {
       return new NextResponse("Not Found", { status: 404 });

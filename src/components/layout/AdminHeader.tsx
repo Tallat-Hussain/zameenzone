@@ -30,6 +30,9 @@ export function AdminHeader({
           <Link href={`${prefix}/admin`} className="rounded px-2.5 py-1.5 hover:bg-slate-800">
             Operations Console
           </Link>
+          <Link href={`${prefix}/admin/status`} className="rounded px-2.5 py-1.5 hover:bg-slate-800">
+            System Status
+          </Link>
           <Link href={`${prefix}/admin/login`} className="rounded px-2.5 py-1.5 hover:bg-slate-800">
             {user ? user.fullName : "Staff Sign In"}
           </Link>

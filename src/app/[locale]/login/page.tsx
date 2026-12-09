@@ -19,6 +19,7 @@ export default function LoginPage() {
   const [mfaSecret, setMfaSecret] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [enrollCode, setEnrollCode] = useState("");
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -26,6 +27,7 @@ export default function LoginPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setUnverifiedEmail(null);
     try {
       const res = await fetch("/api/v1/auth/login", {
         method: "POST",
@@ -36,6 +38,9 @@ export default function LoginPage() {
       if (!res.ok) {
         if (json.error?.code === "MFA_REQUIRED") {
           setNeedsMfa(true);
+        }
+        if (json.error?.code === "EMAIL_NOT_VERIFIED") {
+          setUnverifiedEmail(json.error?.details?.email || identifier);
         }
         throw new Error(json.error?.message || "Sign in failed");
       }
@@ -100,8 +105,16 @@ export default function LoginPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-              {error}
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 space-y-1">
+              <p>{error}</p>
+              {unverifiedEmail && (
+                <Link
+                  href={`/${locale}/verify-otp?target=${encodeURIComponent(unverifiedEmail)}`}
+                  className="inline-block font-semibold text-[#0B4F3E] underline"
+                >
+                  Verify your email OTP now
+                </Link>
+              )}
             </div>
           )}
 

@@ -13,11 +13,15 @@ import {
 import { writeAuditLog } from "@/lib/audit";
 import { getAdapters } from "@/adapters/registry";
 import { Role, STAFF_ROLES } from "@/lib/constants";
-import { getEnv } from "@/lib/env";
+import { getEnv, resolveEmailProviderConfig } from "@/lib/env";
+import { logError, logWarn } from "@/lib/logger";
 
 const PUBLIC_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const OTP_TTL_MS = 15 * 60 * 1000;
+const OTP_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_FAILED_DISPATCH_ATTEMPTS = 99;
 
 export async function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, 12);
@@ -44,14 +48,37 @@ export async function issueOtpChallenge(params: {
   purpose: "REGISTER_EMAIL" | "REGISTER_PHONE" | "PASSWORD_RESET" | "ACCOUNT_RECOVERY";
   channel: "EMAIL" | "SMS";
 }) {
+  const target = params.channel === "EMAIL" ? params.target.trim().toLowerCase() : params.target.trim();
+  const latest = await db.otpChallenge.findFirst({
+    where: {
+      target,
+      purpose: params.purpose,
+      attempts: { lt: OTP_FAILED_DISPATCH_ATTEMPTS },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (latest) {
+    const elapsedMs = Date.now() - latest.createdAt.getTime();
+    if (elapsedMs < OTP_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((OTP_COOLDOWN_MS - elapsedMs) / 1000));
+      throw new AppError(
+        "OTP_COOLDOWN",
+        `Please wait ${retryAfterSeconds} seconds before requesting another verification code.`,
+        429,
+        { retryAfterSeconds },
+      );
+    }
+  }
+
   const code = generateSixDigitOtp();
-  const codeHash = sha256Hex(`${params.target}:${params.purpose}:${code}`);
+  const codeHash = sha256Hex(`${target}:${params.purpose}:${code}`);
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
-  await db.otpChallenge.create({
+  const challenge = await db.otpChallenge.create({
     data: {
       userId: params.userId,
-      target: params.target,
+      target,
       purpose: params.purpose,
       codeHash,
       expiresAt,
@@ -59,23 +86,133 @@ export async function issueOtpChallenge(params: {
   });
 
   const adapters = getAdapters();
-  if (params.channel === "EMAIL") {
-    await adapters.emailSender.send({
-      to: params.target,
-      subject: `ZAMEENZONE Verification Code (${params.purpose})`,
-      text: `Your ZAMEENZONE verification code is: ${code}\nThis code expires in 15 minutes.`,
-      meta: { purpose: params.purpose },
+  try {
+    if (params.channel === "EMAIL") {
+      await adapters.emailSender.send({
+        to: target,
+        subject: `ZAMEENZONE Verification Code (${params.purpose})`,
+        text: `Your ZAMEENZONE verification code is: ${code}\nThis code expires in 15 minutes.`,
+        meta: { purpose: params.purpose },
+      });
+    } else {
+      await adapters.smsSender.send({
+        to: target,
+        body: `ZAMEENZONE OTP (${params.purpose}): ${code}. Valid for 15 minutes.`,
+        channel: "SMS",
+        meta: { purpose: params.purpose },
+      });
+    }
+  } catch (err) {
+    await db.otpChallenge
+      .update({
+        where: { id: challenge.id },
+        data: { consumedAt: new Date(), attempts: OTP_FAILED_DISPATCH_ATTEMPTS },
+      })
+      .catch((cleanupErr) => {
+        logError("auth.otp.cleanup_failed", cleanupErr, { challengeId: challenge.id });
+      });
+    logError("auth.otp.dispatch_failed", err, {
+      purpose: params.purpose,
+      channel: params.channel,
+      challengeId: challenge.id,
     });
-  } else {
-    await adapters.smsSender.send({
-      to: params.target,
-      body: `ZAMEENZONE OTP (${params.purpose}): ${code}. Valid for 15 minutes.`,
-      channel: "SMS",
-      meta: { purpose: params.purpose },
-    });
+    throw err;
   }
 
-  return { expiresAt };
+  // Invalidate any older unconsumed challenges for the same target & purpose
+  await db.otpChallenge.updateMany({
+    where: {
+      target,
+      purpose: params.purpose,
+      id: { not: challenge.id },
+      consumedAt: null,
+    },
+    data: { consumedAt: new Date() },
+  });
+
+  return { expiresAt, cooldownSeconds: Math.ceil(OTP_COOLDOWN_MS / 1000) };
+}
+
+export async function resendOtpChallenge(
+  input: {
+    target: string;
+    purpose: "REGISTER_EMAIL" | "REGISTER_PHONE" | "PASSWORD_RESET" | "ACCOUNT_RECOVERY";
+  },
+  ipAddress: string,
+) {
+  const isEmailTarget = input.target.includes("@") || input.purpose === "REGISTER_EMAIL";
+  const target = isEmailTarget ? input.target.trim().toLowerCase() : input.target.trim();
+
+  if (input.purpose === "REGISTER_EMAIL") {
+    const user = await db.user.findUnique({ where: { email: target } });
+    if (!user || user.deletedAt) {
+      throw new AppError("ACCOUNT_NOT_FOUND", "No registered account found for this email address.", 404);
+    }
+    if (user.emailVerified) {
+      throw new AppError("ALREADY_VERIFIED", "This email address is already verified. Please sign in.", 400);
+    }
+    const issued = await issueOtpChallenge({
+      userId: user.id,
+      target: user.email,
+      purpose: "REGISTER_EMAIL",
+      channel: "EMAIL",
+    });
+    await writeAuditLog({
+      actorId: user.id,
+      action: "OTP_RESENT",
+      resourceType: "OtpChallenge",
+      resourceId: user.id,
+      payload: { purpose: input.purpose },
+      ipAddress,
+    });
+    return { sent: true, ...issued };
+  }
+
+  if (input.purpose === "REGISTER_PHONE") {
+    const user = await db.user.findUnique({ where: { phone: target } });
+    if (!user || user.deletedAt) {
+      throw new AppError("ACCOUNT_NOT_FOUND", "No registered account found for this mobile number.", 404);
+    }
+    if (user.phoneVerified) {
+      throw new AppError("ALREADY_VERIFIED", "This mobile number is already verified.", 400);
+    }
+    const issued = await issueOtpChallenge({
+      userId: user.id,
+      target,
+      purpose: "REGISTER_PHONE",
+      channel: "SMS",
+    });
+    return { sent: true, ...issued };
+  }
+
+  // PASSWORD_RESET / ACCOUNT_RECOVERY
+  if (isEmailTarget) {
+    const resolved = resolveEmailProviderConfig(getEnv());
+    if (!resolved.ok) {
+      throw new AppError(resolved.code, resolved.message, 503);
+    }
+  }
+  const user = await db.user.findFirst({
+    where: { OR: [{ email: target }, { phone: target }], deletedAt: null },
+  });
+  if (user) {
+    const issued = await issueOtpChallenge({
+      userId: user.id,
+      target: isEmailTarget ? user.email : target,
+      purpose: input.purpose,
+      channel: isEmailTarget ? "EMAIL" : "SMS",
+    });
+    await writeAuditLog({
+      actorId: user.id,
+      action: "OTP_RESENT",
+      resourceType: "OtpChallenge",
+      resourceId: user.id,
+      payload: { purpose: input.purpose },
+      ipAddress,
+    });
+    return { sent: true, ...issued };
+  }
+  return { sent: true, cooldownSeconds: Math.ceil(OTP_COOLDOWN_MS / 1000) };
 }
 
 export async function registerUser(
@@ -90,7 +227,8 @@ export async function registerUser(
   },
   meta: { ipAddress: string; userAgent: string },
 ) {
-  const existingEmail = await db.user.findUnique({ where: { email: input.email } });
+  const email = input.email.trim().toLowerCase();
+  const existingEmail = await db.user.findUnique({ where: { email } });
   if (existingEmail) {
     throw new AppError("EMAIL_EXISTS", "An account with this email already exists", 409);
   }
@@ -125,7 +263,7 @@ export async function registerUser(
 
     const user = await tx.user.create({
       data: {
-        email: input.email,
+        email,
         phone: input.phone ?? null,
         passwordHash,
         fullName: input.fullName,
@@ -162,12 +300,30 @@ export async function registerUser(
     return { user, organizationId };
   });
 
-  await issueOtpChallenge({
-    userId: created.user.id,
-    target: created.user.email,
-    purpose: "REGISTER_EMAIL",
-    channel: "EMAIL",
-  });
+  try {
+    await issueOtpChallenge({
+      userId: created.user.id,
+      target: created.user.email,
+      purpose: "REGISTER_EMAIL",
+      channel: "EMAIL",
+    });
+  } catch (err) {
+    // Roll back unverified account and org so user is never locked out by EMAIL_EXISTS after a failed send
+    await db
+      .$transaction(async (tx) => {
+        await tx.user.delete({ where: { id: created.user.id } });
+        if (created.organizationId) {
+          await tx.organization.delete({ where: { id: created.organizationId } });
+        }
+      })
+      .catch((rollbackErr) => {
+        logError("auth.register.rollback_failed", rollbackErr, {
+          userId: created.user.id,
+          organizationId: created.organizationId,
+        });
+      });
+    throw err;
+  }
 
   // Only issue SMS OTP when feature flag sms_otp_enabled is true (or dev outbox enabled)
   if (created.user.phone) {
@@ -210,12 +366,14 @@ export async function verifyOtpCode(
   },
   ipAddress: string,
 ) {
+  const target = input.target.includes("@") ? input.target.trim().toLowerCase() : input.target.trim();
   const challenge = await db.otpChallenge.findFirst({
     where: {
-      target: input.target,
+      target,
       purpose: input.purpose,
       consumedAt: null,
       expiresAt: { gt: new Date() },
+      attempts: { lt: OTP_FAILED_DISPATCH_ATTEMPTS },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -224,11 +382,11 @@ export async function verifyOtpCode(
     throw new AppError("OTP_INVALID_OR_EXPIRED", "OTP is invalid or expired", 400);
   }
 
-  if (challenge.attempts >= 5) {
-    throw new AppError("OTP_MAX_ATTEMPTS", "Maximum OTP verification attempts exceeded", 429);
+  if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
+    throw new AppError("OTP_MAX_ATTEMPTS", "Maximum OTP verification attempts exceeded. Please request a new code.", 429);
   }
 
-  const candidateHash = sha256Hex(`${input.target}:${input.purpose}:${input.code}`);
+  const candidateHash = sha256Hex(`${target}:${input.purpose}:${input.code}`);
   if (candidateHash !== challenge.codeHash) {
     await db.otpChallenge.update({
       where: { id: challenge.id },
@@ -237,27 +395,29 @@ export async function verifyOtpCode(
     throw new AppError("OTP_MISMATCH", "Invalid OTP code", 400);
   }
 
-  await db.otpChallenge.update({
-    where: { id: challenge.id },
-    data: { consumedAt: new Date() },
-  });
+  await db.$transaction(async (tx) => {
+    await tx.otpChallenge.update({
+      where: { id: challenge.id },
+      data: { consumedAt: new Date() },
+    });
 
-  if (challenge.userId && (input.purpose === "REGISTER_EMAIL" || input.purpose === "REGISTER_PHONE")) {
-    const user = await db.user.findUnique({ where: { id: challenge.userId } });
-    if (user) {
-      const emailVerified = input.purpose === "REGISTER_EMAIL" ? true : user.emailVerified;
-      const phoneVerified = input.purpose === "REGISTER_PHONE" ? true : user.phoneVerified;
-      const nextLevel =
-        emailVerified && (phoneVerified || !user.phone)
-          ? Math.max(user.verificationLevel, 2)
-          : user.verificationLevel;
+    if (challenge.userId && (input.purpose === "REGISTER_EMAIL" || input.purpose === "REGISTER_PHONE")) {
+      const user = await tx.user.findUnique({ where: { id: challenge.userId } });
+      if (user) {
+        const emailVerified = input.purpose === "REGISTER_EMAIL" ? true : user.emailVerified;
+        const phoneVerified = input.purpose === "REGISTER_PHONE" ? true : user.phoneVerified;
+        const nextLevel =
+          emailVerified && (phoneVerified || !user.phone)
+            ? Math.max(user.verificationLevel, 2)
+            : user.verificationLevel;
 
-      await db.user.update({
-        where: { id: user.id },
-        data: { emailVerified, phoneVerified, verificationLevel: nextLevel },
-      });
+        await tx.user.update({
+          where: { id: user.id },
+          data: { emailVerified, phoneVerified, verificationLevel: nextLevel },
+        });
+      }
     }
-  }
+  });
 
   await writeAuditLog({
     actorId: challenge.userId,
@@ -311,6 +471,14 @@ export async function loginUser(
       },
     });
     throw new AppError("INVALID_CREDENTIALS", "Invalid email/phone or password", 401);
+  }
+  if (!user.emailVerified && surface === "public") {
+    throw new AppError(
+      "EMAIL_NOT_VERIFIED",
+      "Please verify your email address with the 6-digit OTP code before signing in.",
+      403,
+      { email: user.email, verificationRequired: true },
+    );
   }
 
   const isStaff = user.roles.some((r) => STAFF_ROLES.includes(r.role as Role));
@@ -412,8 +580,14 @@ export async function loginUser(
         to: user.email,
         subject: "ZAMEENZONE Security Alert: New Sign-In",
         text: `A sign-in to your account occurred from ${meta.ipAddress}. If this was not you, terminate the session from Dashboard > Security.`,
+        meta: { purpose: "SECURITY_ALERT" },
       })
-      .catch(() => {});
+      .catch((err) => {
+        logWarn("auth.security_alert_email_failed", {
+          userId: user.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
   }
 
   await writeAuditLog({

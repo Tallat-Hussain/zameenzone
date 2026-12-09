@@ -28,6 +28,7 @@ const EnvSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
   BOOTSTRAP_ADMIN_EMAIL: z.string().optional().default(""),
+  EMAIL_PROVIDER: z.enum(["", "resend", "smtp"]).optional().default(""),
   RESEND_API_KEY: z.string().optional().default(""),
   EMAIL_FROM: z.string().optional().default("ZAMEENZONE <no-reply@zameenzone.pk>"),
   SMTP_HOST: z.string().optional().default(""),
@@ -115,6 +116,7 @@ export function getEnv(): AppEnv {
     ENABLE_DEV_OUTBOX: process.env.ENABLE_DEV_OUTBOX ?? "false",
     DEV_SKIP_STAFF_MFA: process.env.DEV_SKIP_STAFF_MFA ?? "false",
     BOOTSTRAP_ADMIN_EMAIL: process.env.BOOTSTRAP_ADMIN_EMAIL ?? "",
+    EMAIL_PROVIDER: (process.env.EMAIL_PROVIDER ?? "").trim().toLowerCase(),
     RESEND_API_KEY: process.env.RESEND_API_KEY ?? "",
     EMAIL_FROM: process.env.EMAIL_FROM ?? "ZAMEENZONE <no-reply@zameenzone.pk>",
     SMTP_HOST: process.env.SMTP_HOST ?? "",
@@ -152,4 +154,129 @@ export function getEnv(): AppEnv {
     cachedEnv = data;
   }
   return data;
+}
+
+const SIMPLE_EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const NAMED_EMAIL_RE = /^[^<>]+\s*<\s*([^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)\s*>$/;
+
+export function parseEmailAddress(raw: string): { valid: boolean; address: string | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: false, address: null };
+  if (SIMPLE_EMAIL_RE.test(trimmed)) {
+    return { valid: true, address: trimmed.toLowerCase() };
+  }
+  const named = trimmed.match(NAMED_EMAIL_RE);
+  if (named?.[1]) {
+    return { valid: true, address: named[1].toLowerCase() };
+  }
+  return { valid: false, address: null };
+}
+
+export type ResolvedEmailProvider =
+  | { ok: true; mode: "resend"; apiKey: string; from: string; fromAddress: string; isOnboardingSender: boolean }
+  | {
+      ok: true;
+      mode: "smtp";
+      host: string;
+      port: number;
+      secure: boolean;
+      user: string;
+      pass: string;
+      from: string;
+      fromAddress: string;
+    }
+  | { ok: true; mode: "outbox"; from: string }
+  | { ok: false; code: "EMAIL_PROVIDER_UNCONFIGURED" | "EMAIL_CONFIG_INVALID"; message: string };
+
+export function resolveEmailProviderConfig(env: AppEnv): ResolvedEmailProvider {
+  const explicit = env.EMAIL_PROVIDER;
+  const fromParsed = parseEmailAddress(env.EMAIL_FROM);
+
+  const selectedMode: "resend" | "smtp" | "outbox" | null =
+    explicit === "resend"
+      ? "resend"
+      : explicit === "smtp"
+        ? "smtp"
+        : env.RESEND_API_KEY
+          ? "resend"
+          : env.SMTP_HOST
+            ? "smtp"
+            : (env.NODE_ENV === "development" && env.ENABLE_DEV_OUTBOX) || env.NODE_ENV === "test"
+              ? "outbox"
+              : null;
+
+  if (!selectedMode) {
+    return {
+      ok: false,
+      code: "EMAIL_PROVIDER_UNCONFIGURED",
+      message:
+        "Email delivery provider is not configured. Set EMAIL_PROVIDER=resend (with RESEND_API_KEY) or EMAIL_PROVIDER=smtp (with SMTP_HOST).",
+    };
+  }
+
+  if (selectedMode === "outbox") {
+    return { ok: true, mode: "outbox", from: env.EMAIL_FROM };
+  }
+
+  if (!fromParsed.valid || !fromParsed.address) {
+    return {
+      ok: false,
+      code: "EMAIL_CONFIG_INVALID",
+      message: "EMAIL_FROM must be a valid email address or 'Name <email@domain.com>'.",
+    };
+  }
+
+  if (selectedMode === "resend") {
+    if (!env.RESEND_API_KEY.trim()) {
+      return {
+        ok: false,
+        code: "EMAIL_PROVIDER_UNCONFIGURED",
+        message: "EMAIL_PROVIDER=resend requires RESEND_API_KEY to be set.",
+      };
+    }
+    const isOnboardingSender = fromParsed.address === "onboarding@resend.dev";
+    return {
+      ok: true,
+      mode: "resend",
+      apiKey: env.RESEND_API_KEY.trim(),
+      from: env.EMAIL_FROM.trim(),
+      fromAddress: fromParsed.address,
+      isOnboardingSender,
+    };
+  }
+
+  // SMTP
+  if (!env.SMTP_HOST.trim()) {
+    return {
+      ok: false,
+      code: "EMAIL_PROVIDER_UNCONFIGURED",
+      message: "EMAIL_PROVIDER=smtp requires SMTP_HOST to be set.",
+    };
+  }
+  if (!Number.isInteger(env.SMTP_PORT) || env.SMTP_PORT < 1 || env.SMTP_PORT > 65535) {
+    return {
+      ok: false,
+      code: "EMAIL_CONFIG_INVALID",
+      message: "SMTP_PORT must be a valid TCP port (1-65535).",
+    };
+  }
+  if (env.SMTP_USER.trim() && !env.SMTP_PASS.trim()) {
+    return {
+      ok: false,
+      code: "EMAIL_CONFIG_INVALID",
+      message: "SMTP_PASS is required when SMTP_USER is set.",
+    };
+  }
+
+  return {
+    ok: true,
+    mode: "smtp",
+    host: env.SMTP_HOST.trim(),
+    port: env.SMTP_PORT,
+    secure: env.SMTP_SECURE,
+    user: env.SMTP_USER.trim(),
+    pass: env.SMTP_PASS,
+    from: env.EMAIL_FROM.trim(),
+    fromAddress: fromParsed.address,
+  };
 }
